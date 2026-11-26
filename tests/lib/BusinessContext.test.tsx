@@ -49,7 +49,8 @@ describe('BusinessContext', () => {
     it('should load businesses for manager', async () => {
         // Mock Manager Business List
         const mockBusinesses = [
-            { id: 'biz-1', name: 'Test Biz', owner_id: 'user-123', join_code: 'CODE' }
+            { id: 'biz-1', name: 'Cloud Cafe', owner_id: 'user-123', join_code: 'CODE' },
+            { id: 'biz-2', name: 'Test Biz', owner_id: 'user-123', join_code: 'CODE2' }
         ];
 
         // Setup Supabase Return for 'businesses' table
@@ -84,7 +85,10 @@ describe('BusinessContext', () => {
             expect(result.current.businesses).toHaveLength(1);
         });
 
-        expect(result.current.businesses[0].name).toBe('Test Biz');
+        // Focus mode: only Cloud Cafe is visible, and it is auto-selected
+        expect(result.current.businesses[0].name).toBe('Cloud Cafe');
         expect(result.current.businesses[0].accessRole).toBe('Manager');
+        await waitFor(() => expect(result.current.currentBusinessId).toBe('biz-1'));
+        expect(result.current.isMasterView).toBe(false);
     });
 });

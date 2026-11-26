@@ -19,10 +19,11 @@ vi.mock('../lib/supabase', () => ({
 
 // Mock Contexts and Hooks that App.tsx expects to be provided or uses
 vi.mock('../lib/AuthContext', () => ({
-    useAuthContext: vi.fn(() => ({
-        user: null, // Default to null (unauthenticated) for redirect test
-    })),
+    useAuthContext: () => authState,
 }));
+
+// Default: unauthenticated, session restore finished (redirect test)
+const authState = { user: null, loading: false };
 
 vi.mock('../lib/InventoryContext', () => ({
     useInventoryContext: vi.fn(() => ({
@@ -102,6 +103,20 @@ describe('App Smoke Test', () => {
             </MemoryRouter>
         );
         expect(screen.getByTestId('login-screen')).toBeInTheDocument();
+    });
+
+    it('does not redirect while the stored session is still being restored', async () => {
+        authState.loading = true;
+        render(
+            <MemoryRouter initialEntries={['/']}>
+                <Routes>
+                    <Route path="/" element={<App />} />
+                    <Route path="/login" element={<div data-testid="login-screen">Login Screen</div>} />
+                </Routes>
+            </MemoryRouter>
+        );
+        expect(screen.queryByTestId('login-screen')).not.toBeInTheDocument();
+        authState.loading = false;
     });
 });
 

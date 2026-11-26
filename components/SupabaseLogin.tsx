@@ -175,6 +175,13 @@ export default function SupabaseLogin({ onLoginSuccess }: Props) {
         return;
       }
 
+      // Name is shown on shopping/prep records, so it's required
+      const fullName = name.trim();
+      if (!fullName) {
+        setError('Please enter your name');
+        return;
+      }
+
       // Manager 注册必须有店名
       if (role === 'Manager' && !storeName.trim()) {
         setError('Please enter your restaurant name');
@@ -214,7 +221,7 @@ export default function SupabaseLogin({ onLoginSuccess }: Props) {
         options: {
           emailRedirectTo: emailRedirectTo || undefined,
           data: {
-            full_name: name,
+            full_name: fullName,
             role: role,
           },
         },

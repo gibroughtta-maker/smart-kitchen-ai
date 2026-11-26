@@ -6,6 +6,7 @@ import React from 'react';
 import { Check, X, Edit2, Trash2, RotateCcw } from 'lucide-react';
 import type { ShoppingListItem } from '../types';
 import { PRIORITY_COLORS, PRIORITY_LABELS, REASON_ICONS, REASON_LABELS } from '../constants';
+import { timeOf } from '../../../utils/dateGroups';
 
 interface ShoppingListItemRowProps {
     item: ShoppingListItem;
@@ -16,6 +17,8 @@ interface ShoppingListItemRowProps {
     onDelete?: (id: string) => void;
     showBusinessName?: boolean;
     businessName?: string;
+    /** Resolves a user id to a display name for "done by" stamps. */
+    nameOf?: (userId?: string | null) => string;
 }
 
 const ShoppingListItemRow: React.FC<ShoppingListItemRowProps> = ({
@@ -27,6 +30,7 @@ const ShoppingListItemRow: React.FC<ShoppingListItemRowProps> = ({
     onDelete,
     showBusinessName = false,
     businessName,
+    nameOf,
 }) => {
     const isPending = item.status === 'pending';
     const isPurchased = item.status === 'purchased';
@@ -74,9 +78,9 @@ const ShoppingListItemRow: React.FC<ShoppingListItemRowProps> = ({
 
                 {/* Item Details */}
                 <div className="flex-1 min-w-0">
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span
-                            className={`font-medium truncate ${isCancelled ? 'line-through text-gray-400' : 'text-[#37352F]'
+                            className={`font-medium break-words md:truncate ${isCancelled ? 'line-through text-gray-400' : 'text-[#37352F]'
                                 }`}
                         >
                             {item.item_name}
@@ -90,7 +94,7 @@ const ShoppingListItemRow: React.FC<ShoppingListItemRowProps> = ({
                         </span>
                     </div>
 
-                    <div className="flex items-center space-x-3 mt-1 text-xs text-[#787774]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs text-[#787774]">
                         <span className="font-medium">
                             {item.quantity_needed} {item.unit}
                         </span>
@@ -118,6 +122,22 @@ const ShoppingListItemRow: React.FC<ShoppingListItemRowProps> = ({
                         )}
                     </div>
 
+                    {nameOf && isPending && (
+                        <p className="text-xs text-[#9B9A97] mt-1">
+                            Added by {nameOf(item.created_by)} · {timeOf(item.created_at)}
+                        </p>
+                    )}
+                    {nameOf && isPurchased && item.purchased_at && (
+                        <p className="text-xs text-green-700 mt-1">
+                            ✓ {nameOf(item.purchased_by ?? item.updated_by)} · {timeOf(item.purchased_at)}
+                        </p>
+                    )}
+                    {nameOf && isCancelled && (
+                        <p className="text-xs text-[#9B9A97] mt-1">
+                            ✕ {nameOf(item.updated_by)} · {timeOf(item.updated_at)}
+                        </p>
+                    )}
+
                     {item.notes && (
                         <p className="text-xs text-[#9B9A97] mt-1 truncate italic">{item.notes}</p>
                     )}
@@ -125,7 +145,7 @@ const ShoppingListItemRow: React.FC<ShoppingListItemRowProps> = ({
             </div>
 
             {/* Right: Actions */}
-            <div className="flex items-center space-x-1 ml-2 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="flex items-center space-x-1 ml-2 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                 {isPending && onEdit && (
                     <button
                         onClick={() => onEdit(item)}

@@ -36,6 +36,8 @@ export interface ShoppingListItem {
     created_at: string;
     updated_at: string;
     purchased_at: string | null;
+    /** Who marked it purchased (set by DB trigger, migration 016). */
+    purchased_by?: string | null;
     notes: string | null;
     // 從 inventory_items JOIN 或直接存儲
     supplier?: string | null;
@@ -160,7 +162,7 @@ export interface ShoppingListFilters {
     searchQuery?: string;
 }
 
-export type ShoppingListSortField = 'item_name' | 'priority' | 'created_at' | 'category';
+export type ShoppingListSortField = 'item_name' | 'priority' | 'created_at' | 'category' | 'purchased_at' | 'updated_at';
 export type SortDirection = 'asc' | 'desc';
 
 export interface ShoppingListSort {

@@ -14,8 +14,7 @@ import {
     ChevronDown,
     Check,
     Plus,
-    LayoutDashboard,
-    Sparkles,
+    Menu,
     Sun,
     Moon,
 } from 'lucide-react';
@@ -33,7 +32,7 @@ interface MobileHeaderProps {
     onSwitchBusiness: (bizId: string | null) => void;
     // onOpenJoinStore removed
     onLogout: () => void;
-    onUpgrade: () => void;
+    onOpenMenu: () => void;
 }
 
 export function MobileHeader({
@@ -46,17 +45,24 @@ export function MobileHeader({
     staffMemberships,
     onSwitchBusiness,
     onLogout,
-    onUpgrade,
+    onOpenMenu,
 }: MobileHeaderProps) {
     const { theme, toggleTheme } = useTheme();
 
     return (
         <div className="md:hidden bg-white dark:bg-[#191919] border-b border-[#e9e9e7] dark:border-[#2f2f2f] px-4 py-3 flex justify-between items-center sticky top-0 z-20 shadow-sm">
             <div className="flex items-center space-x-3">
+                <button
+                    onClick={onOpenMenu}
+                    className="w-9 h-9 -ml-1 flex items-center justify-center rounded-lg active:bg-[#e9e9e7] dark:active:bg-[#3f3f3f]"
+                    aria-label="Open menu"
+                >
+                    <Menu className="w-5 h-5 text-[#37352f] dark:text-[#e9e9e7]" />
+                </button>
                 <div className="w-8 h-8 bg-[#37352f] dark:bg-[#e9e9e7] rounded-lg flex items-center justify-center">
                     <ChefHat className="w-5 h-5 text-white dark:text-[#191919]" />
                 </div>
-                <div>
+                <div className="hidden sm:block">
                     <h1 className="font-bold text-[#37352f] dark:text-[#e9e9e7] text-sm leading-none">SmartKitchen</h1>
                     <p className="text-xs text-[#787774] mt-0.5">AI Workspace</p>
                 </div>
@@ -71,7 +77,7 @@ export function MobileHeader({
                     >
                         <Building2 className="w-4 h-4 text-[#787774] mr-2" />
                         <span className="text-xs font-semibold text-[#37352f] dark:text-[#e9e9e7] truncate max-w-[80px]">
-                            {activeBusiness?.name || (user.role === 'Manager' ? 'Master' : 'Stores')}
+                            {activeBusiness?.name || 'Stores'}
                         </span>
                         <ChevronDown className={`w-4 h-4 text-[#787774] ml-1 transition-transform ${isBusinessDropdownOpen ? 'rotate-180' : ''}`} />
                     </button>
@@ -79,22 +85,6 @@ export function MobileHeader({
                     {isBusinessDropdownOpen && (
                         <div className="absolute top-full right-0 mt-2 w-64 bg-white dark:bg-[#2f2f2f] rounded-xl shadow-xl border border-[#e9e9e7] dark:border-[#2f2f2f] z-30 py-2 max-h-[60vh] overflow-auto">
                             <div className="px-3 py-2 text-xs text-[#787774] uppercase tracking-wider font-semibold">Select Store</div>
-
-                            {user.role === 'Manager' && (
-                                <button
-                                    onClick={() => onSwitchBusiness(null)}
-                                    className={`w-full text-left px-4 py-3 text-sm flex items-center space-x-3 ${!currentBusinessId ? 'bg-[#f7f6f3] dark:bg-[#3f3f3f] text-[#37352f] dark:text-[#e9e9e7] font-semibold' : 'text-[#787774] hover:bg-[#f7f6f3] dark:hover:bg-[#3f3f3f]'}`}
-                                >
-                                    <div className="w-8 h-8 bg-[#e9e9e7] dark:bg-[#3f3f3f] rounded-lg flex items-center justify-center">
-                                        <LayoutDashboard className="w-4 h-4 text-[#787774]" />
-                                    </div>
-                                    <div>
-                                        <div className="font-medium">Master View</div>
-                                        <div className="text-xs text-[#9b9a97]">All locations</div>
-                                    </div>
-                                    {!currentBusinessId && <Check className="w-4 h-4 text-[#27ae60] ml-auto" />}
-                                </button>
-                            )}
 
                             {accessibleBusinesses.map(b => {
                                 const mem = user.role === 'Staff' ? staffMemberships.find(m => m.businessId === b.id) : null;
@@ -123,7 +113,7 @@ export function MobileHeader({
                                 <button
                                     onClick={() => {
                                         setIsBusinessDropdownOpen(false);
-                                        window.location.href = '/dashboard?join=true';
+                                        window.location.href = '/shopping-list?join=true';
                                     }}
                                     className="w-full text-left px-4 py-3 text-sm text-[#1565c0] font-semibold hover:bg-[#e3f2fd] border-t border-[#e9e9e7] dark:border-[#2f2f2f] mt-2 flex items-center space-x-3"
                                 >
@@ -148,14 +138,6 @@ export function MobileHeader({
                     ) : (
                         <Sun className="w-4 h-4 text-[#9b9a97]" />
                     )}
-                </button>
-
-                {/* Upgrade Button */}
-                <button
-                    onClick={onUpgrade}
-                    className="w-9 h-9 flex items-center justify-center rounded-lg bg-[#fff3e0] text-[#9a6324] active:scale-95 transition-all"
-                >
-                    <Sparkles className="w-4 h-4" />
                 </button>
 
                 {/* Logout Button */}

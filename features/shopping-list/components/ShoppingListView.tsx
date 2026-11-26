@@ -2,14 +2,15 @@
  * Main Shopping List View for a single store (Staff & Manager)
  */
 
-import React, { useState, useMemo } from 'react';
-import { Search, Plus, Users } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Search, Plus, Users, ChevronRight, ChevronDown, ChevronLeft } from 'lucide-react';
 import type {
     ShoppingListItem,
     ShoppingListTab,
     ShoppingListFilters,
     CreateShoppingListItem,
-    ShoppingListStatus
+    ShoppingListStatus,
+    ShoppingListSort
 } from '../types';
 import { useShoppingList } from '../hooks/useShoppingList';
 import { useShoppingListMutations } from '../hooks/useShoppingListMutations';
@@ -20,10 +21,16 @@ import ExportButton from './ExportButton';
 import AutoGenerateButton from './AutoGenerateButton';
 import EmptyState from './EmptyState';
 import RoutineListView from './RoutineListView';
+import { groupByDay } from '../../../utils/dateGroups';
+import { ITEMS_PER_PAGE } from '../constants';
+import { useMemberNames } from '../../../hooks/useMemberNames';
 
 interface ShoppingListViewProps {
     businessId: string;
 }
+
+/** Date each tab is grouped/sorted by: when added, when bought, when cancelled. */
+const TAB_DATE_FIELD = { pending: 'created_at', purchased: 'purchased_at', cancelled: 'updated_at', routines: 'created_at' } as const;
 
 const ShoppingListView: React.FC<ShoppingListViewProps> = ({ businessId }) => {
     const { user } = useAuthContext();
@@ -31,15 +38,47 @@ const ShoppingListView: React.FC<ShoppingListViewProps> = ({ businessId }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<ShoppingListItem | null>(null);
+    const tabSort = useMemo<ShoppingListSort>(() => ({ field: TAB_DATE_FIELD[activeTab], direction: 'desc' }), [activeTab]);
+    const [page, setPage] = useState(1);
+    // Purchased/cancelled history: day groups start collapsed, tap a day to open it.
+    const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
+    const collapsibleDays = activeTab === 'purchased' || activeTab === 'cancelled';
+
+    const changeTab = (tab: ShoppingListTab) => {
+        setActiveTab(tab);
+        setPage(1);
+        setExpandedDays(new Set());
+    };
+
+    const toggleDay = (key: string) => setExpandedDays(prev => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+    });
 
     // Data Fetching
-    const { items, loading, error, refetch } = useShoppingList({
+    const { items, loading, error, refetch, totalCount } = useShoppingList({
         businessId,
         filters: {
             tab: activeTab,
             searchQuery: searchQuery || undefined
-        }
+        },
+        sort: tabSort,
+        page
     });
+    const pageCount = Math.max(1, Math.ceil(totalCount / ITEMS_PER_PAGE));
+
+    // Last item on the last page moved away (bought/cancelled/deleted) -> step back.
+    useEffect(() => {
+        if (!loading && page > pageCount) setPage(pageCount);
+    }, [loading, page, pageCount]);
+    const nameOf = useMemberNames(businessId, user?.id);
+
+    const dateGroups = useMemo(
+        () => groupByDay(items, item => item[TAB_DATE_FIELD[activeTab]]),
+        [items, activeTab]
+    );
 
     // Group by Supplier toggle
     const [groupBySupplier, setGroupBySupplier] = useState(false);
@@ -134,7 +173,7 @@ const ShoppingListView: React.FC<ShoppingListViewProps> = ({ businessId }) => {
                         {(['pending', 'purchased', 'cancelled', 'routines'] as const).map((tab) => (
                             <button
                                 key={tab}
-                                onClick={() => setActiveTab(tab as ShoppingListTab)}
+                                onClick={() => changeTab(tab)}
                                 className={`px-3 md:px-4 py-1.5 rounded-md text-xs md:text-sm font-medium transition-all capitalize whitespace-nowrap ${activeTab === tab
                                     ? 'bg-white text-[#37352F] shadow-sm'
                                     : 'text-[#787774] hover:text-[#37352F]'
@@ -189,14 +228,14 @@ const ShoppingListView: React.FC<ShoppingListViewProps> = ({ businessId }) => {
                         type="text"
                         placeholder="Search items..."
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
                         className="w-full pl-9 pr-4 py-2 bg-[#F7F6F3] border-none rounded-lg text-sm focus:ring-2 focus:ring-[#D3D1CB] transition-shadow placeholder-[#9B9A97] text-[#37352F]"
                     />
                 </div>
             </div>
 
             {/* Main Content List */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-3 md:p-6">
                 {activeTab === 'routines' ? (
                     /* Routine Lists Tab */
                     <div className="max-w-4xl mx-auto">
@@ -235,6 +274,7 @@ const ShoppingListView: React.FC<ShoppingListViewProps> = ({ businessId }) => {
                                         <ShoppingListItemRow
                                             key={item.id}
                                             item={item}
+                                            nameOf={nameOf}
                                             onMarkPurchased={activeTab === 'pending' ? () => handleStatusChange(item.id, 'purchased') : undefined}
                                             onMarkCancelled={activeTab === 'pending' ? () => handleStatusChange(item.id, 'cancelled') : undefined}
                                             onMarkPending={activeTab !== 'pending' ? () => handleStatusChange(item.id, 'pending') : undefined}
@@ -247,19 +287,60 @@ const ShoppingListView: React.FC<ShoppingListViewProps> = ({ businessId }) => {
                         ))}
                     </div>
                 ) : (
-                    /* Flat List View */
-                    <div className="space-y-2 max-w-4xl mx-auto">
-                        {items.map((item) => (
-                            <ShoppingListItemRow
-                                key={item.id}
-                                item={item}
-                                onMarkPurchased={activeTab === 'pending' ? () => handleStatusChange(item.id, 'purchased') : undefined}
-                                onMarkCancelled={activeTab === 'pending' ? () => handleStatusChange(item.id, 'cancelled') : undefined}
-                                onMarkPending={activeTab !== 'pending' ? () => handleStatusChange(item.id, 'pending') : undefined}
-                                onEdit={activeTab === 'pending' ? openEditModal : undefined}
-                                onDelete={() => handleDelete(item.id)}
-                            />
+                    /* Grouped by Date View */
+                    <div className="space-y-5 max-w-4xl mx-auto">
+                        {dateGroups.map((group) => (
+                            <section key={group.key}>
+                                {collapsibleDays ? (
+                                    <button
+                                        onClick={() => toggleDay(group.key)}
+                                        aria-expanded={expandedDays.has(group.key)}
+                                        className="w-full flex items-center gap-1 py-2 text-xs font-semibold uppercase tracking-wider text-[#787774] hover:text-[#37352F]"
+                                    >
+                                        {expandedDays.has(group.key) ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                        {group.label} <span className="font-normal normal-case">· {group.items.length}</span>
+                                    </button>
+                                ) : (
+                                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#787774]">
+                                        {group.label} <span className="font-normal normal-case">· {group.items.length}</span>
+                                    </h4>
+                                )}
+                                {(!collapsibleDays || expandedDays.has(group.key)) && <div className="space-y-2">
+                                    {group.items.map((item) => (
+                                        <ShoppingListItemRow
+                                            key={item.id}
+                                            item={item}
+                                            nameOf={nameOf}
+                                            onMarkPurchased={activeTab === 'pending' ? () => handleStatusChange(item.id, 'purchased') : undefined}
+                                            onMarkCancelled={activeTab === 'pending' ? () => handleStatusChange(item.id, 'cancelled') : undefined}
+                                            onMarkPending={activeTab !== 'pending' ? () => handleStatusChange(item.id, 'pending') : undefined}
+                                            onEdit={activeTab === 'pending' ? openEditModal : undefined}
+                                            onDelete={() => handleDelete(item.id)}
+                                        />
+                                    ))}
+                                </div>}
+                            </section>
                         ))}
+                    </div>
+                )}
+
+                {activeTab !== 'routines' && !loading && !error && pageCount > 1 && (
+                    <div className="flex items-center justify-center gap-4 mt-6 text-sm text-[#37352F]">
+                        <button
+                            onClick={() => setPage(p => Math.max(1, p - 1))}
+                            disabled={page <= 1}
+                            className="flex items-center gap-1 px-3 py-2 rounded-lg border border-[#E9E9E7] disabled:opacity-40"
+                        >
+                            <ChevronLeft className="w-4 h-4" /> Prev
+                        </button>
+                        <span className="text-[#787774]">Page {page} of {pageCount}</span>
+                        <button
+                            onClick={() => setPage(p => Math.min(pageCount, p + 1))}
+                            disabled={page >= pageCount}
+                            className="flex items-center gap-1 px-3 py-2 rounded-lg border border-[#E9E9E7] disabled:opacity-40"
+                        >
+                            Next <ChevronRight className="w-4 h-4" />
+                        </button>
                     </div>
                 )}
             </div>

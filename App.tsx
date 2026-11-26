@@ -1,8 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
-import {
-  Store,
-} from 'lucide-react';
 
 import {
   ViewState,
@@ -16,7 +13,6 @@ import {
 import MobileNav from './components/MobileNav';
 import PrivacyPolicyPage from './components/PrivacyPolicyPage';
 import { ShoppingListView, ShoppingListSummary } from './features/shopping-list';
-import { SubscriptionView } from './components/SubscriptionView'; // Added import
 // ✅ 注意：StaffCalendar 应该在 RestaurantDashboard 内部使用，不在这里导入
 import { useInventoryContext } from './lib/InventoryContext';
 import { useBusiness } from './lib/BusinessContext';
@@ -27,13 +23,17 @@ import { sanitizeStorage } from './utils/storageUtils';
 // Dashboard components migrated to DashboardPage
 import { DesktopSidebar } from './components/layout/DesktopSidebar';
 import { MobileHeader } from './components/layout/MobileHeader';
+import { SubscriptionView } from './components/SubscriptionView';
+import { NoStoreSelected } from './components/NoStoreSelected';
+import { JoinStoreFlow } from './components/JoinStoreFlow';
+import { NamePrompt } from './components/NamePrompt';
 import { useBusinessHandlers } from './hooks/useBusinessHandlers';
 import { useManagerBusinessAutoRecovery } from './hooks/useManagerBusinessAutoRecovery';
 
 
 export default function App() {
   // --- Global State ---
-  const { user } = useAuthContext();
+  const { user, loading: authLoading } = useAuthContext();
   const {
     activeBusiness,
     accessibleBusinesses,
@@ -42,7 +42,7 @@ export default function App() {
     staffMemberships
   } = useBusiness();
 
-  const [view, setView] = useState<ViewState>(ViewState.DASHBOARD);
+  const [view, setView] = useState<ViewState>(ViewState.SHOPPING);
 
   // ✅ Manager Business Auto-Recovery (防止Email确认中断创建流程)
   const { isRecovering, recoveryError, recoveredBusinessId } = useManagerBusinessAutoRecovery(user);
@@ -60,6 +60,7 @@ export default function App() {
 
   // UI State
   const [isBusinessDropdownOpen, setIsBusinessDropdownOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // ✅ P1 優化：使用 useRef 避免 popstate 監聽器頻繁重新註冊
   const modalStatesRef = useRef({
@@ -89,35 +90,39 @@ export default function App() {
   // Sync URL to View
   useEffect(() => {
     const path = location.pathname;
-    if (path === '/inventory') {
+    if (path === '/prep') {
+      if (view !== ViewState.PREP) setView(ViewState.PREP);
+    } else if (path === '/shopping-list') {
+      if (view !== ViewState.SHOPPING) setView(ViewState.SHOPPING);
+    } else if (path === '/inventory') {
       if (view !== ViewState.INVENTORY) setView(ViewState.INVENTORY);
     } else if (path === '/chef') {
       if (view !== ViewState.CHEF) setView(ViewState.CHEF);
-    } else if (path === '/shopping-list') {
-      if (view !== ViewState.SHOPPING) setView(ViewState.SHOPPING);
     } else if (path === '/operations') {
       if (view !== ViewState.RESTAURANT) setView(ViewState.RESTAURANT);
-    } else if (path === '/dashboard' || path === '/') {
+    } else if (path === '/dashboard') {
       if (view !== ViewState.DASHBOARD) setView(ViewState.DASHBOARD);
     }
   }, [location.pathname]);
 
   // Sync View to URL (navigate when view changes)
   useEffect(() => {
+    if (!user) return; // unauthenticated: let the /login redirect win
     const currentPath = location.pathname;
-
-    if (view === ViewState.INVENTORY && currentPath !== '/inventory') {
+    if (view === ViewState.PREP && currentPath !== '/prep') {
+      navigate('/prep', { replace: true });
+    } else if (view === ViewState.SHOPPING && currentPath !== '/shopping-list') {
+      navigate('/shopping-list', { replace: true });
+    } else if (view === ViewState.INVENTORY && currentPath !== '/inventory') {
       navigate('/inventory', { replace: true });
     } else if (view === ViewState.CHEF && currentPath !== '/chef') {
       navigate('/chef', { replace: true });
-    } else if (view === ViewState.SHOPPING && currentPath !== '/shopping-list') {
-      navigate('/shopping-list', { replace: true });
     } else if (view === ViewState.RESTAURANT && currentPath !== '/operations') {
       navigate('/operations', { replace: true });
-    } else if (view === ViewState.DASHBOARD && currentPath !== '/dashboard' && currentPath !== '/') {
+    } else if (view === ViewState.DASHBOARD && currentPath !== '/dashboard') {
       navigate('/dashboard', { replace: true });
     }
-  }, [view, navigate, location.pathname]);
+  }, [user, view, navigate, location.pathname]);
 
   // --- Derived State ---
   // Replaced by BusinessContext
@@ -161,6 +166,10 @@ export default function App() {
 
 
   // --- Render Login if not authenticated ---
+  // Wait for the stored session to be restored before deciding the user is signed out
+  if (authLoading) {
+    return <div className="min-h-screen bg-white dark:bg-gray-900" />;
+  }
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -181,6 +190,8 @@ export default function App() {
         onSwitchBusiness={handleSwitchBusiness}
         // Removed onOpenJoinStore
         onLogout={handleLogout}
+        mobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
       {/* Main Content */}
       <main className="flex-1 md:ml-72 pb-20 md:pb-12 bg-gray-50 dark:bg-gray-900 md:bg-white md:dark:bg-gray-900 min-h-screen md:rounded-tl-2xl md:border-l md:border-border dark:border-gray-700 overflow-hidden relative">
@@ -196,22 +207,12 @@ export default function App() {
           onSwitchBusiness={handleSwitchBusiness}
           // Removed onOpenJoinStore
           onLogout={handleLogout}
-          onUpgrade={() => setView(ViewState.SUBSCRIPTION)}
+          onOpenMenu={() => setIsMobileMenuOpen(true)}
         />
 
         <div className="p-4 md:p-16 max-w-6xl mx-auto min-h-screen bg-white dark:bg-gray-900">
-          {/* MASTER DASHBOARD VIEW & SINGLE STORE DASHBOARD (Routed) */}
-          {view === ViewState.DASHBOARD && <Outlet context={{}} />}
-
-          {/* INVENTORY VIEW (Routed) */}
-          {view === ViewState.INVENTORY && <Outlet context={{}} />}
-
-
-          {/* CHEF VIEW - Now handled via Outlet to DashboardPage */}
-          {view === ViewState.CHEF && <Outlet context={{}} />}
-
-          {/* RESTAURANT VIEW (Routed) */}
-          {view === ViewState.RESTAURANT && <Outlet context={{}} />}
+          {/* Routed views: dashboard, inventory, chef, operations, prep */}
+          {[ViewState.DASHBOARD, ViewState.INVENTORY, ViewState.CHEF, ViewState.RESTAURANT, ViewState.PREP].includes(view) && <Outlet context={{}} />}
 
           {/* SHOPPING LIST VIEW */}
           {view === ViewState.SHOPPING && (
@@ -223,14 +224,7 @@ export default function App() {
                 // Master Dashboard Summary
                 <ShoppingListSummary onSelectBusiness={setCurrentBusinessId} />
               ) : (
-                // Staff without business selected (shouldn't happen often)
-                <div className="flex flex-col items-center justify-center h-full text-secondary">
-                  <div className="bg-white p-8 rounded-xl border border-border shadow-sm text-center">
-                    <Store className="w-12 h-12 mx-auto mb-4 text-[#D3D1CB]" />
-                    <h3 className="text-lg font-medium text-primary mb-2">No Store Selected</h3>
-                    <p>Please select a store to view its shopping list.</p>
-                  </div>
-                </div>
+                <NoStoreSelected businesses={accessibleBusinesses} onSelect={setCurrentBusinessId} />
               )}
             </div>
           )}
@@ -242,11 +236,16 @@ export default function App() {
           {view === ViewState.SUBSCRIPTION && (
             <SubscriptionView user={user} activeBusiness={activeBusiness} />
           )}
+
         </div>
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <MobileNav view={view} setView={setView} isManager={appUser?.role === 'Manager'} />
+      <MobileNav view={view} setView={setView} />
+
+      <JoinStoreFlow />
+
+      <NamePrompt />
 
       {/* EditItemModal migrated to InventoryPage */}
 

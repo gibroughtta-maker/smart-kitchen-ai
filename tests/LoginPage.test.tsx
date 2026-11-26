@@ -39,7 +39,7 @@ describe('LoginPage', () => {
         expect(screen.getByTestId('login-btn')).toBeInTheDocument();
     });
 
-    it('should navigate to /dashboard on login success', async () => {
+    it('should navigate to /shopping-list on login success', async () => {
         render(
             <MemoryRouter>
                 <LoginPage />
@@ -49,7 +49,7 @@ describe('LoginPage', () => {
         screen.getByTestId('login-btn').click();
 
         await waitFor(() => {
-            expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+            expect(mockNavigate).toHaveBeenCalledWith('/shopping-list');
         });
     });
 });

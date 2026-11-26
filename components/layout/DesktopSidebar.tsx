@@ -18,12 +18,12 @@ import {
     Check,
     Shield,
     ShoppingCart,
+    ClipboardList,
     Sparkles,
     Sun,
     Moon,
 } from 'lucide-react';
 import { ViewState, User, Business, Staff } from '../../types';
-import { FEATURE_SHOPPING_LIST_ENABLED } from '../../features/shopping-list';
 import { useTheme } from '../../hooks/useTheme';
 
 interface DesktopSidebarProps {
@@ -39,6 +39,9 @@ interface DesktopSidebarProps {
     onSwitchBusiness: (bizId: string | null) => void;
     // onOpenJoinStore removed - handled via route
     onLogout: () => void;
+    /** Mobile: sidebar is shown as a drawer when true (opened from the header hamburger). */
+    mobileOpen?: boolean;
+    onCloseMobile?: () => void;
 }
 
 export function DesktopSidebar({
@@ -53,11 +56,23 @@ export function DesktopSidebar({
     staffMemberships,
     onSwitchBusiness,
     onLogout,
+    mobileOpen = false,
+    onCloseMobile,
 }: DesktopSidebarProps) {
     const { theme, toggleTheme } = useTheme();
 
+    // Navigating from the mobile drawer closes it.
+    const go = (next: ViewState) => {
+        setView(next);
+        onCloseMobile?.();
+    };
+
     return (
-        <aside className="hidden md:flex flex-col w-72 bg-white dark:bg-[#191919] fixed h-full z-10 print:hidden pr-6 border-r border-[#e9e9e7] dark:border-[#2f2f2f]">
+        <>
+        {mobileOpen && (
+            <div className="md:hidden fixed inset-0 bg-black/30 z-[55]" onClick={onCloseMobile} aria-hidden="true" />
+        )}
+        <aside className={`${mobileOpen ? 'flex' : 'hidden'} md:flex flex-col w-72 bg-white dark:bg-[#191919] fixed top-0 left-0 h-full z-[60] md:z-10 print:hidden pr-6 border-r border-[#e9e9e7] dark:border-[#2f2f2f] shadow-xl md:shadow-none`}>
             {/* Header with Logo and Theme Toggle */}
             <div className="p-8 flex items-center justify-between mb-6">
                 <div className="flex items-center space-x-3">
@@ -95,7 +110,7 @@ export function DesktopSidebar({
                             <div className="flex items-center space-x-3 truncate">
                                 <Building2 className="w-4 h-4 text-[#787774]" />
                                 <span className="font-semibold truncate">
-                                    {activeBusiness ? activeBusiness.name : user.role === 'Manager' ? 'Master Dashboard' : 'Select Store'}
+                                    {activeBusiness ? activeBusiness.name : 'Select Store'}
                                 </span>
                             </div>
                             <ChevronDown className="w-4 h-4 text-[#787774]" />
@@ -103,16 +118,6 @@ export function DesktopSidebar({
 
                         {isBusinessDropdownOpen && (
                             <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#2f2f2f] rounded-lg shadow-xl border border-[#e9e9e7] dark:border-[#2f2f2f] z-20 py-2">
-                                {user.role === 'Manager' && (
-                                    <button
-                                        onClick={() => onSwitchBusiness(null)}
-                                        className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-left hover:bg-[#f7f6f3] dark:hover:bg-[#3f3f3f] font-medium"
-                                    >
-                                        <span className="text-[#37352f] dark:text-[#e9e9e7]">Master View</span>
-                                        {!currentBusinessId && <Check className="w-4 h-4 text-[#27ae60]" />}
-                                    </button>
-                                )}
-
                                 {accessibleBusinesses.length > 0 ? (
                                     accessibleBusinesses.map(b => {
                                         const mem = user.role === 'Staff' ? staffMemberships.find(m => m.businessId === b.id) : null;
@@ -145,7 +150,7 @@ export function DesktopSidebar({
                                         onClick={() => {
                                             setIsBusinessDropdownOpen(false);
                                             // Handle join navigation
-                                            window.location.href = '/dashboard?join=true';
+                                            window.location.href = '/shopping-list?join=true';
                                         }}
                                         className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-left hover:bg-[#f7f6f3] dark:hover:bg-[#3f3f3f] border-t border-[#e9e9e7] dark:border-[#2f2f2f] mt-1 text-[#37352f] dark:text-[#e9e9e7] font-bold"
                                     >
@@ -163,7 +168,29 @@ export function DesktopSidebar({
                     <div className="px-4 py-2 text-xs font-bold text-[#787774] uppercase tracking-widest mb-2">Modules</div>
 
                     <button
-                        onClick={() => setView(ViewState.DASHBOARD)}
+                        onClick={() => go(ViewState.SHOPPING)}
+                        className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.SHOPPING
+                            ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
+                            : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
+                            }`}
+                    >
+                        <ShoppingCart className="w-5 h-5" />
+                        <span>Shopping List</span>
+                    </button>
+
+                    <button
+                        onClick={() => go(ViewState.PREP)}
+                        className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.PREP
+                            ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
+                            : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
+                            }`}
+                    >
+                        <ClipboardList className="w-5 h-5" />
+                        <span>Prep List</span>
+                    </button>
+
+                    <button
+                        onClick={() => go(ViewState.DASHBOARD)}
                         className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.DASHBOARD
                             ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
                             : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
@@ -174,7 +201,7 @@ export function DesktopSidebar({
                     </button>
 
                     <button
-                        onClick={() => setView(ViewState.INVENTORY)}
+                        onClick={() => go(ViewState.INVENTORY)}
                         className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.INVENTORY
                             ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
                             : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
@@ -185,7 +212,7 @@ export function DesktopSidebar({
                     </button>
 
                     <button
-                        onClick={() => setView(ViewState.CHEF)}
+                        onClick={() => go(ViewState.CHEF)}
                         className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.CHEF
                             ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
                             : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
@@ -195,22 +222,9 @@ export function DesktopSidebar({
                         <span>AI Chef</span>
                     </button>
 
-                    {FEATURE_SHOPPING_LIST_ENABLED && (
-                        <button
-                            onClick={() => setView(ViewState.SHOPPING)}
-                            className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.SHOPPING
-                                ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
-                                : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
-                                }`}
-                        >
-                            <ShoppingCart className="w-5 h-5" />
-                            <span>Shopping List</span>
-                        </button>
-                    )}
-
                     {user.role === 'Manager' && (
                         <button
-                            onClick={() => setView(ViewState.RESTAURANT)}
+                            onClick={() => go(ViewState.RESTAURANT)}
                             className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.RESTAURANT
                                 ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
                                 : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
@@ -227,7 +241,7 @@ export function DesktopSidebar({
             <div className="p-6 mt-auto border-t border-[#e9e9e7] dark:border-[#2f2f2f]">
                 {/* Upgrade Button - Highlighted */}
                 <button
-                    onClick={() => setView(ViewState.SUBSCRIPTION)}
+                    onClick={() => go(ViewState.SUBSCRIPTION)}
                     className={`w-full flex items-center space-x-3 px-4 py-3 mb-4 rounded-xl transition-all group relative overflow-hidden ${view === ViewState.SUBSCRIPTION
                         ? 'bg-[#37352f] dark:bg-[#e9e9e7] text-white dark:text-[#191919] shadow-md'
                         : 'bg-white dark:bg-[#2f2f2f] border border-[#e9e9e7] dark:border-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] hover:shadow-md'
@@ -246,7 +260,7 @@ export function DesktopSidebar({
                 </button>
 
                 <button
-                    onClick={() => setView(ViewState.PRIVACY)}
+                    onClick={() => go(ViewState.PRIVACY)}
                     className="w-full flex items-center space-x-3 px-4 py-2 text-[#787774] hover:text-[#37352f] dark:hover:text-[#e9e9e7] rounded-lg transition-colors text-xs font-medium"
                 >
                     <Shield className="w-4 h-4" />
@@ -254,6 +268,7 @@ export function DesktopSidebar({
                 </button>
             </div>
         </aside>
+        </>
     );
 }
 
