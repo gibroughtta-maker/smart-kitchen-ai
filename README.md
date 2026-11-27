@@ -10,7 +10,7 @@
 
 | Area | Capability |
 |---|---|
-| Invoice & photo scanning | Gemini vision reads supplier invoices and shelf photos and turns them into structured line items (item, quantity, unit, cost); low-confidence results are highlighted for review |
+| Invoice & photo scanning | AI vision (NVIDIA NIM) reads supplier invoices and shelf photos and turns them into structured line items (item, quantity, unit, cost); low-confidence results are highlighted for review |
 | Inventory | Stock by location and container, smart unit conversion, reorder suggestions, guided setup wizard with Excel import and reusable templates |
 | Kitchen operations | Prep lists, shift scheduling, staff calendar, wastage tracking, menu costing |
 | Multi-store | One account manages several stores; staff join a store by code; manager / staff roles |
@@ -21,7 +21,7 @@
 
 ```mermaid
 flowchart LR
-  U[Web app<br/>React + Vite] --> API[Vercel serverless API<br/>Gemini vision · OTP · Stripe]
+  U[Web app<br/>React + Vite] --> API[Vercel serverless API<br/>NVIDIA NIM AI · Stripe]
   U --> DB[(Supabase Postgres<br/>row-level security)]
   T[Telegram user] --> AG[OpenClaw agent<br/>kitchen-brain skill]
   AG --> MCP[kitchen-tools MCP server<br/>19 tools]
@@ -45,12 +45,12 @@ The agent's operating rules live in `openclaw/skills/kitchen-brain/SKILL.md`.
 - **Development:** December 2025 – June 2026, 113 commits
 - **Database:** 33 SQL migrations, with row-level security policies for stores, staff and the agent permission model
 - **Tests:** 21 Vitest test files covering pages, hooks, invoice vision, MCP permissions, Telegram linking and migrations
-- **Security:** Gemini key moved server-side (no API key in the browser bundle); `.gitignore` rules keep secrets and test scripts out of commits
+- **Security:** AI key kept server-side (no API key in the browser bundle); `.gitignore` rules keep secrets and test scripts out of commits
 - **Refactoring:** documented state audit and optimisation plan in `docs/`
 
 ## Tech stack
 
-React · TypeScript · Vite · Tailwind · Supabase (Postgres, Auth, RLS) · Vercel serverless functions · Google Gemini (vision + text) · Model Context Protocol · OpenClaw · Telegram · Stripe · Vitest
+React · TypeScript · Vite · Tailwind · Supabase (Postgres, Auth, RLS) · Vercel serverless functions · NVIDIA NIM (vision + text) · Model Context Protocol · OpenClaw · Telegram · Stripe · Vitest
 
 ## Run locally
 
@@ -66,7 +66,7 @@ Environment variables (set in `.env.local` and in Vercel):
 |---|---|
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Web client |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Server API and MCP server only |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Server API (vision) |
+| `NVIDIA_API_KEY`, `NVIDIA_MODEL` (optional) | Server API `/api/ai` (vision + text) |
 | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID_PRO`, `VITE_STRIPE_PUBLISHABLE_KEY` | Subscriptions |
 | `GMAIL_*`, `OTP_EXPIRES_MINUTES` | Email OTP login |
 

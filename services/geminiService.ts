@@ -45,7 +45,7 @@ const callGeminiApi = async (payload: {
     const token = session?.access_token;
     if (!token) throw new Error("Unauthorized: You must be logged in to use AI features.");
 
-    const res = await fetch('/api/gemini', {
+    const res = await fetch('/api/ai', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

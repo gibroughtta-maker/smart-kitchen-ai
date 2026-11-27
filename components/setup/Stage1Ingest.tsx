@@ -128,7 +128,7 @@ export const Stage1Ingest: React.FC<Stage1IngestProps> = ({
                             {WIZARD_STRINGS.useTemplate}
                         </div>
                         <div className="text-sm text-gray-500 dark:text-gray-400">
-                            Start from a saved kitchen baseline and keep improving it from Telegram.
+                            Start from a saved kitchen baseline.
                         </div>
                     </button>
                 </div>
@@ -186,7 +186,7 @@ export const Stage1Ingest: React.FC<Stage1IngestProps> = ({
                             <div className="py-8 text-center bg-gray-50 dark:bg-gray-900 rounded-xl">
                                 <div className="text-gray-400 dark:text-gray-500 text-4xl mb-2">KB</div>
                                 <p className="text-gray-500 dark:text-gray-400">
-                                    No saved kitchen baseline yet. Add stock from CSV now; Telegram receipt corrections will build the baseline over time.
+                                    No saved kitchen baseline yet. Add stock from CSV instead.
                                 </p>
                             </div>
                         )}

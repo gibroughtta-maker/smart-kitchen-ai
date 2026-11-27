@@ -1,6 +1,54 @@
 import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { callNim, DEFAULT_NIM_MODEL, parseAiRequest } from './api/ai';
+
+/** Local stand-in for the Vercel `/api/ai` function (no auth — dev only). */
+function localAiApi(env: Record<string, string>): Plugin {
+  return {
+    name: 'local-ai-api',
+    configureServer(server) {
+      server.middlewares.use('/api/ai', async (req, res, next) => {
+        if (req.method !== 'POST') {
+          next();
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json');
+        const send = (status: number, body: object) => {
+          res.statusCode = status;
+          res.end(JSON.stringify(body));
+        };
+
+        const apiKey = env.NVIDIA_API_KEY;
+        if (!apiKey) return send(500, { error: 'Missing NVIDIA_API_KEY in .env.local' });
+
+        try {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) chunks.push(Buffer.from(chunk));
+          let body: unknown;
+          try {
+            body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          } catch {
+            return send(400, { error: 'Invalid JSON body' });
+          }
+
+          const parsed = parseAiRequest(body);
+          if (typeof parsed === 'string') return send(400, { error: parsed });
+
+          const result = await callNim(parsed, apiKey, env.NVIDIA_MODEL || DEFAULT_NIM_MODEL);
+          if (!result.ok) {
+            console.error('[local AI] NIM error', result.status, result.error);
+            return send(502, { error: 'AI Service Error', details: result.error });
+          }
+          send(200, { text: result.text });
+        } catch (err) {
+          console.error('[local AI] error', err);
+          send(500, { error: 'Internal Server Error' });
+        }
+      });
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -9,122 +57,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 3000,
       host: '0.0.0.0',
-      configureServer: (server) => {
-        // Mock Vercel API for Local Development
-        server.middlewares.use('/api/gemini', async (req, res, next) => {
-          if (req.method !== 'POST') {
-            next();
-            return;
-          }
-
-          try {
-            // 1. Read Body
-            const buffers = [];
-            for await (const chunk of req) {
-              buffers.push(chunk);
-            }
-            const data = Buffer.concat(buffers).toString();
-
-            let body;
-            try {
-              body = JSON.parse(data);
-            } catch (e) {
-              res.statusCode = 400;
-              res.end(JSON.stringify({ error: 'Invalid JSON body' }));
-              return;
-            }
-
-            // 2. Check API Key
-            const apiKey = env.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
-            if (!apiKey) {
-              console.error('❌ Missing GEMINI_API_KEY in .env');
-              res.statusCode = 500;
-              res.end(JSON.stringify({ error: 'Server misconfiguration: Missing API Key' }));
-              return;
-            }
-
-            // 3. Prepare Google API Request
-            // Use gemini-3-flash-preview as requested by user
-            const modelName = 'gemini-3-flash-preview';
-
-
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-
-            const { prompt, imageBase64, mimeType, images, config } = body;
-
-            const parts: any[] = [];
-
-            // Handle multiple images
-            if (images && Array.isArray(images)) {
-              images.forEach(img => {
-                if (img.base64 && img.mimeType) {
-                  parts.push({
-                    inlineData: { mimeType: img.mimeType, data: img.base64 }
-                  });
-                }
-              });
-            } else if (imageBase64 && mimeType) {
-              parts.push({
-                inlineData: { mimeType, data: imageBase64 }
-              });
-            }
-
-            if (prompt) {
-              parts.push({ text: prompt });
-            }
-
-            const payload = {
-              contents: [{ parts }],
-              generationConfig: {
-                temperature: 0.2,
-                topP: 0.8,
-                topK: 40,
-                maxOutputTokens: 8192,
-                responseMimeType: "application/json",
-                ...config
-              }
-
-            };
-
-            console.log(`🤖 Local API: Calling ${modelName}...`);
-
-            // 4. Call Google
-            const googleRes = await fetch(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload)
-            });
-
-            if (!googleRes.ok) {
-              const errText = await googleRes.text();
-              console.error('❌ Google API Error:', errText);
-              res.statusCode = 502;
-              res.end(JSON.stringify({ error: 'AI Service Error', details: errText }));
-              return;
-            }
-
-            const googleData = await googleRes.json();
-            const text = googleData.candidates?.[0]?.content?.parts?.[0]?.text || '';
-
-            console.log('✅ Local API: Success');
-            console.log('📊 Response Length:', text.length);
-            console.log('🔍 Response Preview (First 100 chars):', text.substring(0, 100));
-            console.log('🔍 Response Preview (Last 100 chars):', text.substring(text.length - 100));
-
-
-            // 5. Respond
-            res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ text, raw: googleData }));
-
-          } catch (err: any) {
-            console.error('❌ Local API Warning:', err);
-            res.statusCode = 500;
-            res.end(JSON.stringify({ error: 'Internal Server Error', message: err.message }));
-          }
-        });
-      }
     },
-    plugins: [react()],
+    plugins: [react(), localAiApi(env)],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
