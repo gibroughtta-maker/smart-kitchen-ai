@@ -10,16 +10,16 @@ import { createClient } from '@supabase/supabase-js';
 // ============ NIM REQUEST HELPERS ============
 
 export const NIM_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-/** Vision model, used when the request has images. */
-export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
-/** Text-only requests: ~4x faster than the vision model for long answers (12s vs 45s for recipes). */
-export const DEFAULT_NIM_TEXT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+/**
+ * Text + vision. Benchmarked 2026-11-27: recipes ~3.7s (5/5 valid JSON), menu photo ~1.5–2.5s;
+ * super-vl-120b took ~45s and lightning-30b ~12s (text only) for the same recipe prompt.
+ */
+export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
 export const MAX_IMAGES = 4;
 
+/** `NVIDIA_MODEL` overrides everything; `NVIDIA_TEXT_MODEL` overrides it for text-only requests. */
 export const pickNimModel = (req: AiRequest, env: Record<string, string | undefined>): string =>
-    req.images.length
-        ? env.NVIDIA_MODEL || DEFAULT_NIM_MODEL
-        : env.NVIDIA_TEXT_MODEL || DEFAULT_NIM_TEXT_MODEL;
+    (req.images.length ? undefined : env.NVIDIA_TEXT_MODEL) || env.NVIDIA_MODEL || DEFAULT_NIM_MODEL;
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;

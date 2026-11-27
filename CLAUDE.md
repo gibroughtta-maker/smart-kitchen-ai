@@ -27,15 +27,14 @@
 - **Telegram hidden (2026-11-27):** no Telegram/"Brain" UI anywhere — Store Ops has no Brain tab,
   Master/Staff dashboards don't render `features/brain` components. The code stays in `features/brain`.
 - **AI provider = NVIDIA NIM (2026-11-27):** all AI goes through `api/ai.ts` (OpenAI-compatible
-  chat completions at `integrate.api.nvidia.com`), env `NVIDIA_API_KEY` + optional `NVIDIA_MODEL`
-  (vision, used only when a request has images) + optional `NVIDIA_TEXT_MODEL` (default
-  `DEFAULT_NIM_TEXT_MODEL`, lightning: ~12s vs ~45s for long answers). Client keeps
-  Gemini-style payloads (`services/geminiService.ts`); `api/ai.ts` converts them. JSON output is
-  requested via the prompt (schema appended) and fences/`<think>` are stripped. Local dev: the
-  `local-ai-api` plugin in `vite.config.ts` serves `/api/ai` using `.env.local`.
-  Models open to this account's key (checked via `GET /v1/models`, 2026-11-27): default
-  `nvidia/nemotron-3.5-super-vl-120b-a12b` works for text + menu photos (~9s); `google/gemma-3-*`
-  return 404 and Llama 4 isn't listed — check `/v1/models` before changing `NVIDIA_MODEL`.
+  chat completions at `integrate.api.nvidia.com`), env `NVIDIA_API_KEY` (set in Vercel Production).
+  Default model `nvidia/nemotron-3.5-bolt-e4b` for text AND images (benchmarked: recipes ~4s, menu
+  photo ~2s, 5/5 valid JSON; super-vl-120b ~45s, lightning-30b ~12s and text-only). Optional
+  overrides: `NVIDIA_MODEL` (all requests), `NVIDIA_TEXT_MODEL` (text-only). Models open to this key:
+  check `GET /v1/models` first (gemma-3 404s, Llama 4 not listed). Client keeps Gemini-style
+  payloads (`services/geminiService.ts`); `api/ai.ts` converts them. JSON is requested via the prompt
+  (schema appended); fences/`<think>` are stripped. Local dev: `local-ai-api` plugin in
+  `vite.config.ts` serves `/api/ai` from `.env.local`. Vercel has Fluid Compute (300s max duration).
 - **Auth email:** Supabase requires email confirmation (`mailer_autoconfirm: false`). For real
   staff sign-ups, Supabase needs custom SMTP (Resend), set in the Supabase dashboard, not in code.
 - Shopping List still reads `inventory_items` (search, supplier, auto-generate) even though the

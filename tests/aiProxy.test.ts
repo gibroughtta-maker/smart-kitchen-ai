@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    buildNimPayload, DEFAULT_NIM_MODEL, DEFAULT_NIM_TEXT_MODEL, extractText, parseAiRequest, pickNimModel, toJsonSchema,
+    buildNimPayload, DEFAULT_NIM_MODEL, extractText, parseAiRequest, pickNimModel, toJsonSchema,
 } from '../api/ai';
 
 describe('AI proxy (NVIDIA NIM)', () => {
@@ -42,14 +42,15 @@ describe('AI proxy (NVIDIA NIM)', () => {
         expect(extractText({ choices: [] }, true)).toBe('');
     });
 
-    it('uses the vision model only for image requests', () => {
+    it('picks the model from env overrides, text override only for text requests', () => {
         const text = parseAiRequest({ prompt: 'hi' });
         const image = parseAiRequest({ prompt: 'hi', images: [{ base64: 'aGk=', mimeType: 'image/jpeg' }] });
         if (typeof text === 'string' || typeof image === 'string') throw new Error('parse failed');
-        expect(pickNimModel(text, {})).toBe(DEFAULT_NIM_TEXT_MODEL);
+        expect(pickNimModel(text, {})).toBe(DEFAULT_NIM_MODEL);
         expect(pickNimModel(image, {})).toBe(DEFAULT_NIM_MODEL);
-        expect(pickNimModel(text, { NVIDIA_TEXT_MODEL: 'x/text' })).toBe('x/text');
-        expect(pickNimModel(image, { NVIDIA_MODEL: 'x/vl' })).toBe('x/vl');
+        const env = { NVIDIA_MODEL: 'x/vl', NVIDIA_TEXT_MODEL: 'x/text' };
+        expect(pickNimModel(text, env)).toBe('x/text');
+        expect(pickNimModel(image, env)).toBe('x/vl');
     });
 
     it('lower-cases nested schema types only', () => {
