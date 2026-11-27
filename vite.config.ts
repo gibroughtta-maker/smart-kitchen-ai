@@ -1,7 +1,7 @@
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { callNim, DEFAULT_NIM_MODEL, parseAiRequest } from './api/ai';
+import { callNim, parseAiRequest, pickNimModel } from './api/ai';
 
 /** Local stand-in for the Vercel `/api/ai` function (no auth — dev only). */
 function localAiApi(env: Record<string, string>): Plugin {
@@ -35,7 +35,7 @@ function localAiApi(env: Record<string, string>): Plugin {
           const parsed = parseAiRequest(body);
           if (typeof parsed === 'string') return send(400, { error: parsed });
 
-          const result = await callNim(parsed, apiKey, env.NVIDIA_MODEL || DEFAULT_NIM_MODEL);
+          const result = await callNim(parsed, apiKey, pickNimModel(parsed, env));
           if (!result.ok) {
             console.error('[local AI] NIM error', result.status, result.error);
             return send(502, { error: 'AI Service Error', details: result.error });

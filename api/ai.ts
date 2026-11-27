@@ -10,8 +10,16 @@ import { createClient } from '@supabase/supabase-js';
 // ============ NIM REQUEST HELPERS ============
 
 export const NIM_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
+/** Vision model, used when the request has images. */
 export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+/** Text-only requests: ~4x faster than the vision model for long answers (12s vs 45s for recipes). */
+export const DEFAULT_NIM_TEXT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
 export const MAX_IMAGES = 4;
+
+export const pickNimModel = (req: AiRequest, env: Record<string, string | undefined>): string =>
+    req.images.length
+        ? env.NVIDIA_MODEL || DEFAULT_NIM_MODEL
+        : env.NVIDIA_TEXT_MODEL || DEFAULT_NIM_TEXT_MODEL;
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -224,7 +232,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const parsed = parseAiRequest(req.body);
         if (typeof parsed === 'string') return res.status(400).json({ error: parsed });
 
-        const model = process.env.NVIDIA_MODEL || DEFAULT_NIM_MODEL;
+        const model = pickNimModel(parsed, process.env);
         const result = await callNim(parsed, apiKey, model);
         if (!result.ok) {
             console.error('[AI] NIM error', { status: result.status, model, images: parsed.images.length, error: result.error });

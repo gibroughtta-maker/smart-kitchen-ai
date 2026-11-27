@@ -27,7 +27,8 @@
   Master/Staff dashboards don't render `features/brain` components. The code stays in `features/brain`.
 - **AI provider = NVIDIA NIM (2026-11-27):** all AI goes through `api/ai.ts` (OpenAI-compatible
   chat completions at `integrate.api.nvidia.com`), env `NVIDIA_API_KEY` + optional `NVIDIA_MODEL`
-  (default `DEFAULT_NIM_MODEL`, must be vision-capable for menu-photo scanning). Client keeps
+  (vision, used only when a request has images) + optional `NVIDIA_TEXT_MODEL` (default
+  `DEFAULT_NIM_TEXT_MODEL`, lightning: ~12s vs ~45s for long answers). Client keeps
   Gemini-style payloads (`services/geminiService.ts`); `api/ai.ts` converts them. JSON output is
   requested via the prompt (schema appended) and fences/`<think>` are stripped. Local dev: the
   `local-ai-api` plugin in `vite.config.ts` serves `/api/ai` using `.env.local`.
