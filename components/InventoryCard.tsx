@@ -5,7 +5,8 @@ import { getCategoryStyle, getStockStatus, getStatusStyle, getProgressBarColor }
 
 interface Props {
   item: InventoryItem;
-  onRemove: (id: string) => void;
+  /** Omitted for Staff: only managers can delete stock (also enforced in the DB). */
+  onRemove?: (id: string) => void;
   onEdit: (item: InventoryItem) => void;
   onWastage?: (item: InventoryItem) => void;
 }
@@ -124,13 +125,15 @@ const InventoryCard: React.FC<Props> = ({ item, onRemove, onEdit, onWastage }) =
             >
               <Pencil className="w-4 h-4 text-[#787774]" />
             </button>
-            <button
-              onClick={() => onRemove(item.id)}
-              className="p-1.5 rounded-md hover:bg-[#ffe5e5] transition-colors"
-              title="Remove Item"
-            >
-              <Trash2 className="w-4 h-4 text-[#787774] hover:text-[#eb5757]" />
-            </button>
+            {onRemove && (
+              <button
+                onClick={() => onRemove(item.id)}
+                className="p-1.5 rounded-md hover:bg-[#ffe5e5] transition-colors"
+                title="Remove Item"
+              >
+                <Trash2 className="w-4 h-4 text-[#787774] hover:text-[#eb5757]" />
+              </button>
+            )}
           </div>
         </div>
       </div>

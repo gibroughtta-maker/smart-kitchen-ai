@@ -83,7 +83,7 @@ export function useManagerBusinessAutoRecovery(user: User | null): AutoRecoveryR
                     .insert({
                         owner_id: user.id,
                         name: pendingName.trim(),
-                        invite_code: inviteCode,
+                        join_code: inviteCode, // the app reads join_code everywhere (BusinessContext, join-store)
                     })
                     .select()
                     .single();

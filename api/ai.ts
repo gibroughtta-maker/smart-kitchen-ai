@@ -16,6 +16,8 @@ export const NIM_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
  */
 export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
 export const MAX_IMAGES = 4;
+/** Upper bound on answer length a client can request (cost control). */
+export const MAX_OUTPUT_TOKENS = 8192;
 
 /** `NVIDIA_MODEL` overrides everything; `NVIDIA_TEXT_MODEL` overrides it for text-only requests. */
 export const pickNimModel = (req: AiRequest, env: Record<string, string | undefined>): string =>
@@ -81,7 +83,7 @@ export function parseAiRequest(body: unknown): AiRequest | string {
         images,
         temperature: num(config.temperature, 0.2),
         topP: num(config.topP, 0.95),
-        maxTokens: num(config.maxOutputTokens, 4096),
+        maxTokens: Math.min(num(config.maxOutputTokens, 4096), MAX_OUTPUT_TOKENS),
         json: wantsJson ? { schema: schema === undefined ? null : toJsonSchema(schema) } : null,
     };
 }
@@ -218,6 +220,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const supabase = createClient(supabaseUrl, supabaseAnonKey);
         const { data: { user }, error: authError } = await supabase.auth.getUser(authHeader.replace('Bearer ', ''));
         if (authError || !user) return res.status(401).json({ error: 'Invalid or expired session' });
+
+        // AI spends our NVIDIA quota: only people who own or work in a store may use it.
+        const asUser = createClient(supabaseUrl, supabaseAnonKey, { global: { headers: { Authorization: authHeader } } });
+        const [owned, memberOf] = await Promise.all([
+            asUser.from('businesses').select('id').eq('owner_id', user.id).limit(1),
+            asUser.from('business_members').select('id').eq('user_id', user.id).eq('status', 'active').limit(1),
+        ]);
+        if (owned.error || memberOf.error) {
+            console.error('[AI] Store access check failed', owned.error ?? memberOf.error);
+            return res.status(500).json({ error: 'Could not verify store access' });
+        }
+        if (!owned.data?.length && !memberOf.data?.length) {
+            return res.status(403).json({ error: 'Join a store to use AI features.' });
+        }
 
         const { allowed, remaining } = checkRateLimit(user.id);
         res.setHeader('X-RateLimit-Remaining', remaining.toString());

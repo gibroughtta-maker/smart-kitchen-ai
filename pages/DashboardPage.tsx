@@ -16,6 +16,7 @@ import { ChefHat } from 'lucide-react';
 import { OperationsPage } from '../features/operations';
 
 import { useLocation, useNavigate } from 'react-router-dom';
+import { mapPrepTaskRow } from '../hooks/usePrepTasks';
 
 export const DashboardPage = () => {
     const { activeBusiness, currentBusinessId, isMasterView,
@@ -190,6 +191,33 @@ export const DashboardPage = () => {
         setPrepTasks(prev => prev.filter(t => t.id !== id));
     };
 
+    // Ticking marks done (who + when) — never deletes (see CLAUDE.md "Done tracking").
+    const handleTogglePrepTask = async (id: string) => {
+        const task = prepTasks.find(t => t.id === id);
+        if (!currentBusinessId || !user || !task) return;
+
+        const { supabase } = await import('../lib/supabase');
+        const patch = task.completed
+            ? { completed: false, completed_at: null, completed_by: null }
+            : { completed: true, completed_at: new Date().toISOString(), completed_by: user.id };
+        const { data, error } = await supabase
+            .from('prep_tasks')
+            .update(patch)
+            .eq('id', id)
+            .eq('business_id', currentBusinessId)
+            .select('*')
+            .single();
+
+        if (error) {
+            console.error('Failed to update prep task:', error);
+            alert('Failed to update prep task');
+            return;
+        }
+
+        const updated = mapPrepTaskRow(data);
+        setPrepTasks(prev => prev.map(t => (t.id === id ? updated : t)));
+    };
+
     // Derived values
     const filteredInventory = currentBusinessId
         ? inventory.filter(i => i.businessId === currentBusinessId)
@@ -254,7 +282,7 @@ export const DashboardPage = () => {
                     onDeleteMenuItem={handleDeleteMenuItem}
                     onUpdateMenuItem={handleUpdateMenuItem}
                     onAddTask={handleAddTask}
-                    onToggleTask={handleDeletePrepTask}
+                    onToggleTask={handleTogglePrepTask}
                     onDeleteTask={handleDeletePrepTask}
                     onOpenJoinStore={() => setIsJoinStoreModalOpen(true)}
                 />

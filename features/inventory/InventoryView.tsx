@@ -19,7 +19,8 @@ interface InventoryViewProps {
     inventorySearchQuery: string;
     setInventorySearchQuery: (query: string) => void;
     filteredInventory: InventoryItem[];
-    onDeleteInventoryItem: (id: string) => void;
+    /** Omitted for Staff (managers only). */
+    onDeleteInventoryItem?: (id: string) => void;
     onEditInventoryItem: (item: InventoryItem) => void;
     onOpenMetaManager: () => void;
     onAddItem: () => void;

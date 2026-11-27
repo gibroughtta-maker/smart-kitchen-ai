@@ -51,7 +51,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const { data: existingMembership, error: membershipLookupError } = await supabase
     .from('business_members')
-    .select('id')
+    .select('id, status')
     .eq('business_id', business.id)
     .eq('user_id', userResult.user.id)
     .maybeSingle();
@@ -61,36 +61,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: 'Could not check store membership.' });
   }
 
-  const membershipPayload = {
-    role: 'staff',
-    status: 'active',
+  const joined = {
+    business: {
+      id: business.id,
+      name: business.name,
+      ownerId: business.owner_id,
+    },
   };
 
-  const joinRequest = existingMembership
-    ? supabase
-      .from('business_members')
-      .update(membershipPayload)
-      .eq('id', existingMembership.id)
-    : supabase
-      .from('business_members')
-      .insert({
-        business_id: business.id,
-        user_id: userResult.user.id,
-        ...membershipPayload,
-      });
+  // Never rewrite an existing membership: that would demote a co-manager to staff,
+  // or let a pending/suspended member reactivate themselves with the code.
+  if (existingMembership) {
+    if (existingMembership.status === 'active') return res.status(200).json(joined);
+    return res.status(403).json({ error: 'Your access to this store is not active. Ask the store manager.' });
+  }
 
-  const { error: joinError } = await joinRequest;
+  const { error: joinError } = await supabase
+    .from('business_members')
+    .insert({
+      business_id: business.id,
+      user_id: userResult.user.id,
+      role: 'staff',
+      status: 'active',
+    });
 
   if (joinError) {
     console.error('Join store membership failed:', joinError);
     return res.status(500).json({ error: 'Could not join store.' });
   }
 
-  return res.status(200).json({
-    business: {
-      id: business.id,
-      name: business.name,
-      ownerId: business.owner_id,
-    },
-  });
+  return res.status(200).json(joined);
 }

@@ -10,6 +10,8 @@ interface Props {
   categories: string[];
   locations: string[];
   containers?: Container[];  // 已註冊的容器列表
+  /** Staff can't change an existing item's price (the DB keeps the old unit_cost for them too). */
+  canEditPrice?: boolean;
 }
 
 const DEFAULT_ITEM: Partial<InventoryItem> = {
@@ -26,7 +28,8 @@ const DEFAULT_ITEM: Partial<InventoryItem> = {
 
 const UNITS = ['kg', 'g', 'L', 'ml', 'pcs', 'lb', 'oz', 'jar', 'tub', 'container', 'bottle', 'box', 'bag'];
 
-const EditItemModal: React.FC<Props> = ({ isOpen, onClose, onSave, item, categories, locations, containers = [] }) => {
+const EditItemModal: React.FC<Props> = ({ isOpen, onClose, onSave, item, categories, locations, containers = [], canEditPrice = true }) => {
+  const priceLocked = !!item && !canEditPrice;
   const [formData, setFormData] = useState<Partial<InventoryItem>>(DEFAULT_ITEM);
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [isCustomLocation, setIsCustomLocation] = useState(false);
@@ -84,7 +87,7 @@ const EditItemModal: React.FC<Props> = ({ isOpen, onClose, onSave, item, categor
     const numVal = value === '' ? 0 : parseFloat(value);
     const finalVal = isNaN(numVal) ? 0 : numVal;
     setFormData(prev => ({ ...prev, [name]: finalVal }));
-    if (name === 'quantityValue' && totalPrice && finalVal > 0) {
+    if (name === 'quantityValue' && totalPrice && finalVal > 0 && !priceLocked) {
       const tp = parseFloat(totalPrice);
       setFormData(prev => ({ ...prev, unitCost: tp / finalVal }));
     }
@@ -171,7 +174,7 @@ const EditItemModal: React.FC<Props> = ({ isOpen, onClose, onSave, item, categor
                 </select>
               </div>
             </div>
-            <div>
+            {!priceLocked && <div>
               <label className="block text-xs font-bold text-secondary uppercase tracking-wider mb-2">Total Price</label>
               <input
                 type="number"
@@ -181,7 +184,7 @@ const EditItemModal: React.FC<Props> = ({ isOpen, onClose, onSave, item, categor
                 className="w-full px-4 py-2.5 rounded-lg border border-border focus:outline-none focus:border-accent text-sm text-gray-900 bg-white"
                 placeholder="0.00"
               />
-            </div>
+            </div>}
           </div>
 
           <div>

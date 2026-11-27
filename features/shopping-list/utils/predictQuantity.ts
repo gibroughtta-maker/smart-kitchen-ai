@@ -28,7 +28,7 @@ const MIN_ORDER_BY_UNIT: Record<string, number> = {
     'dozen': 1,
     'kg': 0.5,
     'g': 100,
-    'L': 0.5,
+    'l': 0.5, // looked up lower-cased
     'ml': 250,
     'lb': 0.5,
     'oz': 4,
@@ -112,11 +112,16 @@ export async function predictReorderQuantity(
         const total = data.reduce((sum, r) => sum + (r.quantity_needed || 0), 0);
         const avgPerPurchase = total / data.length;
 
-        // 計算購買頻率（天/次）
+        // One purchase gives no usage rate: suggest the same amount again.
+        if (data.length < 2) {
+            return roundToNiceNumber(Math.max(avgPerPurchase, minOrder), unit);
+        }
+
+        // 計算購買頻率（天/次）: n purchases span n-1 intervals
         const firstDate = new Date(data[data.length - 1].purchased_at);
         const lastDate = new Date(data[0].purchased_at);
         const daysBetween = Math.max(1, (lastDate.getTime() - firstDate.getTime()) / (1000 * 60 * 60 * 24));
-        const purchaseFrequency = daysBetween / data.length;
+        const purchaseFrequency = daysBetween / (data.length - 1);
 
         // 預測：一週用量 + 10% 緩衝
         const avgDailyUsage = avgPerPurchase / purchaseFrequency;

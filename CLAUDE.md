@@ -23,6 +23,18 @@
 - **Collapsed history + paging (2026-11-26):** prep "Done" section and shopping Purchased/Cancelled
   day groups start collapsed (tap to open). Shopping list pages at 20 (`ITEMS_PER_PAGE`) with
   Prev/Next; page resets on tab/search change and steps back if the last page empties.
+- **Permissions (2026-11-27):** "Manager" = store owner or active `business_members.role='owner'`
+  (`is_business_manager()` in DB, `accessRole==='Manager'` in UI). Staff: shopping, prep, add stock,
+  change quantities. Manager-only: delete inventory, change prices (DB silently keeps `unit_cost` for
+  staff), edit menu, shifts/wages, Store Ops. Members are only added via `/api/join-store` (service
+  role) or by a manager; join-store never rewrites an existing membership. AI (`/api/ai`) requires
+  owning or being an active member of a store. The login screen's Manager/Staff choice does NOT
+  grant permissions. DB side lives in `supabase/migrations/017_permissions_and_restock.sql`.
+- **Shopping <-> inventory (2026-11-27):** marking a linked shopping item purchased adds
+  `quantity_needed` to the inventory item's `quantity_value` (DB trigger, same unit only); un-marking
+  subtracts it. Auto-generate low-stock threshold = item's `min_stock_level`, else Kitchen Wiki
+  `par_level` when units match. Items picked from inventory search are linked (`inventory_item_id`);
+  duplicates are skipped by id and by name. Inventory page reloads on open.
 - The Telegram bot (`mcp/kitchen-tools`) is not in use — don't change it for UI work.
 - **Telegram hidden (2026-11-27):** no Telegram/"Brain" UI anywhere — Store Ops has no Brain tab,
   Master/Staff dashboards don't render `features/brain` components. The code stays in `features/brain`.
@@ -46,7 +58,7 @@
   data on Supabase project `beznauuvisiffmfbwoyw` (same account). Free-tier Supabase auto-pauses
   when idle — if the site can't reach the DB, check the project isn't paused first.
 - Not on Railway.
-- Known prod DB mismatches (2026-11-26, not fixed): `menu_items.sort_order` does not exist
+- Known prod DB mismatches (2026-11-26; fixed by migration 017 once it is run): `menu_items.sort_order` does not exist
   (`useDashboardData`/`menuService` read and insert fail → menus empty, menu adds fail). Fix: run
   `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS sort_order integer NOT NULL DEFAULT 0;`
 - Mobile QA: the Chrome window can't be resized below desktop width here; render the app in a

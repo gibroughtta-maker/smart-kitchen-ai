@@ -114,6 +114,8 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
         try {
             const itemData: CreateShoppingListItem = {
                 business_id: businessId,
+                // Picked from inventory search -> link it (purchase restocks it, duplicates are detected)
+                inventory_item_id: selectedInventoryId ?? undefined,
                 item_name: itemName.trim(),
                 category: category.trim() || undefined,
                 quantity_needed: quantityNum,

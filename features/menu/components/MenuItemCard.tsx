@@ -33,9 +33,6 @@ export function MenuItemCard({
 
     const handleEdit = (e: React.MouseEvent) => {
         e.stopPropagation();
-        // #region agent log
-        fetch('http://127.0.0.1:7242/ingest/6586675c-9966-46a3-ac5d-1d79fea93820',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'MenuItemCard.tsx:handleEdit',message:'Edit clicked',data:{itemId:item?.id,itemName:item?.name},timestamp:Date.now(),hypothesisId:'A2'})}).catch(()=>{});
-        // #endregion
         onEdit(item);
     };
 

@@ -16,6 +16,14 @@ export const InventoryPage = () => {
     const { activeBusiness, isMasterView, refreshBusinesses, currentBusinessId } = useBusiness();
     const inventoryCtx = useInventoryContext();
     const { user } = useAuthContext();
+    // Delete and price changes are manager-only (DB enforces the same, migration 017).
+    const isStoreManager = isMasterView || activeBusiness?.accessRole === 'Manager';
+
+    // Reload whenever the page opens: purchases on the shopping list restock items in the DB (migration 017).
+    const { loadInventory } = inventoryCtx;
+    React.useEffect(() => {
+        if (activeBusiness?.id) loadInventory(activeBusiness.id);
+    }, [activeBusiness?.id, loadInventory]);
 
     // Local State
     const [inventorySearchQuery, setInventorySearchQuery] = useState('');
@@ -170,7 +178,7 @@ export const InventoryPage = () => {
                 inventorySearchQuery={inventorySearchQuery}
                 setInventorySearchQuery={setInventorySearchQuery}
                 filteredInventory={filteredInventory}
-                onDeleteInventoryItem={handleDeleteInventoryItem}
+                onDeleteInventoryItem={isStoreManager ? handleDeleteInventoryItem : undefined}
                 onEditInventoryItem={it => {
                     setEditingItem(it);
                     setIsEditModalOpen(true);
@@ -189,6 +197,7 @@ export const InventoryPage = () => {
             />
 
             <EditItemModal
+                canEditPrice={isStoreManager}
                 isOpen={isEditModalOpen}
                 onClose={() => setIsEditModalOpen(false)}
                 onSave={handleSaveItem}

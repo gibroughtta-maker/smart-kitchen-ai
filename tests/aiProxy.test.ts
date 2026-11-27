@@ -33,6 +33,8 @@ describe('AI proxy (NVIDIA NIM)', () => {
     it('rejects bad input', () => {
         expect(parseAiRequest(null)).toBe('Invalid JSON body');
         expect(parseAiRequest({})).toBe('Prompt is required');
+        const huge = parseAiRequest({ prompt: 'x', config: { maxOutputTokens: 1_000_000 } });
+        expect(typeof huge !== 'string' && huge.maxTokens).toBe(8192);
         expect(parseAiRequest({ prompt: 'x', images: [{ base64: 'a', mimeType: 'application/pdf' }] })).toMatch(/invalid file type/);
     });
 

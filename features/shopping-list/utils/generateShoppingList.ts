@@ -11,16 +11,41 @@ import type {
     ShoppingListPriority
 } from '../types';
 
+/** Pending shopping rows, by linked inventory id and by item name (manual rows are often unlinked). */
+interface PendingIndex { ids: Set<string>; names: Set<string> }
+
 /**
  * Check if item should be skipped based on merge strategy
  */
 function shouldSkip(
-    itemId: string,
-    existingMap: Map<string, number>,
+    item: { id: string; name: string },
+    pending: PendingIndex,
     strategy: 'skip' | 'update' | 'add_new'
 ): boolean {
     if (strategy === 'add_new') return false;
-    return existingMap.has(itemId);
+    return pending.ids.has(item.id) || pending.names.has(normalizeName(item.name));
+}
+
+interface WikiParItem { par_level: number | null; default_unit: string | null }
+
+/**
+ * Reorder threshold for one inventory item: the item's own "min stock" setting wins;
+ * otherwise the Kitchen Wiki par level, but only when its unit matches the stock unit
+ * (no unit conversion, so a mismatched par would compare kg against pcs).
+ * Returns 0 when there is no usable threshold.
+ */
+export function resolveParLevel(
+    minStockLevel: number | null | undefined,
+    stockUnit: string | null | undefined,
+    wikiItem: WikiParItem | undefined
+): number {
+    const own = Number(minStockLevel || 0);
+    if (own > 0) return own;
+    const wikiPar = Number(wikiItem?.par_level || 0);
+    if (wikiPar <= 0) return 0;
+    const wikiUnit = normalizeName(wikiItem?.default_unit);
+    if (wikiUnit && wikiUnit !== normalizeName(stockUnit || 'pcs')) return 0;
+    return wikiPar;
 }
 
 /**
@@ -70,18 +95,19 @@ export async function generateShoppingList(
         // Get existing pending items to check for duplicates
         const { data: existingItems, error: existingError } = await supabase
             .from('shopping_list')
-            .select('inventory_item_id, quantity_needed')
+            .select('inventory_item_id, item_name')
             .eq('business_id', businessId)
-            .eq('status', 'pending')
-            .not('inventory_item_id', 'is', null);
+            .eq('status', 'pending');
 
         if (existingError) {
             errors.push(`Failed to fetch existing items: ${existingError.message}`);
         }
 
-        const existingMap = new Map<string, number>(
-            existingItems?.map(i => [i.inventory_item_id, i.quantity_needed]) ?? []
-        );
+        const pending: PendingIndex = { ids: new Set(), names: new Set() };
+        for (const row of existingItems ?? []) {
+            if (row.inventory_item_id) pending.ids.add(row.inventory_item_id);
+            pending.names.add(normalizeName(row.item_name));
+        }
 
         // 1. Check expiring items
         if (options.includeExpiring) {
@@ -100,7 +126,7 @@ export async function generateShoppingList(
                 errors.push(`Failed to fetch expiring items: ${expiryError.message}`);
             } else if (expiringItems) {
                 for (const item of expiringItems) {
-                    if (shouldSkip(item.id, existingMap, options.mergeStrategy)) {
+                    if (shouldSkip(item, pending, options.mergeStrategy)) {
                         skipped++;
                         continue;
                     }
@@ -128,11 +154,11 @@ export async function generateShoppingList(
             }
         }
 
-        // 2. Check low stock items using Kitchen Wiki par_level
+        // 2. Check low stock items: the item's own min stock level, else Kitchen Wiki par_level
         if (options.includeLowStock) {
             const { data: inventoryItems, error: stockError } = await supabase
                 .from('inventory_items')
-                .select('id, name, category, quantity_value, quantity_unit, supplier')
+                .select('id, name, category, quantity_value, quantity_unit, supplier, min_stock_level')
                 .eq('business_id', businessId);
 
             const { data: wikiItems, error: wikiError } = await supabase
@@ -141,10 +167,12 @@ export async function generateShoppingList(
                 .eq('business_id', businessId)
                 .gt('par_level', 0);
 
+            // Without the Wiki we can still use each item's own min stock level.
+            if (wikiError) {
+                errors.push(`Kitchen Wiki check failed: ${wikiError.message}`);
+            }
             if (stockError) {
                 errors.push(`Low stock check failed: ${stockError.message}`);
-            } else if (wikiError) {
-                errors.push(`Kitchen Wiki check failed: ${wikiError.message}`);
             } else if (inventoryItems) {
                 // Import prediction utilities
                 const { predictReorderQuantity, calculateReorderQuantity } = await import('./predictQuantity');
@@ -158,14 +186,14 @@ export async function generateShoppingList(
 
                 for (const item of inventoryItems) {
                     const wikiItem = wikiByName.get(normalizeName(item.name));
-                    const parLevel = Number(wikiItem?.par_level || 0);
+                    const parLevel = resolveParLevel(item.min_stock_level, item.quantity_unit, wikiItem);
 
-                    // Skip if quantity is above Kitchen Wiki par level
+                    // Skip if there is no threshold or stock is at/above it
                     if (parLevel <= 0 || (item.quantity_value || 0) >= parLevel) {
                         continue;
                     }
 
-                    if (shouldSkip(item.id, existingMap, options.mergeStrategy)) {
+                    if (shouldSkip(item, pending, options.mergeStrategy)) {
                         skipped++;
                         continue;
                     }
