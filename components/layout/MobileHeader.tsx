@@ -13,6 +13,7 @@ import {
     Building2,
     ChevronDown,
     Check,
+    LayoutDashboard,
     Plus,
     Menu,
     Sun,
@@ -77,7 +78,7 @@ export function MobileHeader({
                     >
                         <Building2 className="w-4 h-4 text-[#787774] mr-2" />
                         <span className="text-xs font-semibold text-[#37352f] dark:text-[#e9e9e7] truncate max-w-[80px]">
-                            {activeBusiness?.name || 'Stores'}
+                            {activeBusiness?.name || (user.role === 'Manager' ? 'Master' : 'Stores')}
                         </span>
                         <ChevronDown className={`w-4 h-4 text-[#787774] ml-1 transition-transform ${isBusinessDropdownOpen ? 'rotate-180' : ''}`} />
                     </button>
@@ -85,6 +86,22 @@ export function MobileHeader({
                     {isBusinessDropdownOpen && (
                         <div className="absolute top-full right-0 mt-2 w-64 bg-white dark:bg-[#2f2f2f] rounded-xl shadow-xl border border-[#e9e9e7] dark:border-[#2f2f2f] z-30 py-2 max-h-[60vh] overflow-auto">
                             <div className="px-3 py-2 text-xs text-[#787774] uppercase tracking-wider font-semibold">Select Store</div>
+
+                            {user.role === 'Manager' && (
+                                <button
+                                    onClick={() => onSwitchBusiness(null)}
+                                    className={`w-full text-left px-4 py-3 text-sm flex items-center space-x-3 ${!currentBusinessId ? 'bg-[#f7f6f3] dark:bg-[#3f3f3f] text-[#37352f] dark:text-[#e9e9e7] font-semibold' : 'text-[#787774] hover:bg-[#f7f6f3] dark:hover:bg-[#3f3f3f]'}`}
+                                >
+                                    <div className="w-8 h-8 bg-[#e9e9e7] dark:bg-[#3f3f3f] rounded-lg flex items-center justify-center">
+                                        <LayoutDashboard className="w-4 h-4 text-[#787774]" />
+                                    </div>
+                                    <div>
+                                        <div className="font-medium">Master View</div>
+                                        <div className="text-xs text-[#9b9a97]">All locations</div>
+                                    </div>
+                                    {!currentBusinessId && <Check className="w-4 h-4 text-[#27ae60] ml-auto" />}
+                                </button>
+                            )}
 
                             {accessibleBusinesses.map(b => {
                                 const mem = user.role === 'Staff' ? staffMemberships.find(m => m.businessId === b.id) : null;

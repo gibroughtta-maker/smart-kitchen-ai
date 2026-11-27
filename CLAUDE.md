@@ -7,9 +7,10 @@
   as a drawer from the header hamburger (`DesktopSidebar` `mobileOpen`/`onCloseMobile`); on desktop
   the sidebar is always visible. `/`, login and unknown routes land on `/shopping-list`. Store join works on any page via `?join=true`
   (`components/JoinStoreFlow.tsx`).
-- **Single store (2026-11-26):** only the **Cloud Cafe** store is shown. `isFocusStore()` in
-  `lib/BusinessContext.tsx` filters by normalized name (contains `cloudcafe`); when exactly one store
-  remains it is auto-selected and Master View is removed from the store switcher.
+- **All stores shown (2026-11-27, reverses the 2026-11-26 Cloud Cafe-only filter):** every store the
+  user owns or has joined is listed. Exactly one store -> auto-selected (`lib/BusinessContext.tsx`);
+  more than one -> pick in the store switcher, and Managers also get "Master View" (all locations).
+  Pages that need a store show `NoStoreSelected` until one is picked.
 - **Done tracking (2026-11-26):** ticking a prep task marks it done (`completed`, `completed_at`,
   `completed_by`) — it is never deleted; only the trash button deletes. Done tasks show in a "Done"
   section for 14 days (`DONE_HISTORY_DAYS`). Shopping "purchased" records `purchased_at` +
@@ -47,7 +48,7 @@
   when idle — if the site can't reach the DB, check the project isn't paused first.
 - Not on Railway.
 - Known prod DB mismatches (2026-11-26, not fixed): `menu_items.sort_order` does not exist
-  (`useDashboardData` menu load fails → Overview/Ops menu empty); `useManagerBusinessAutoRecovery`
-  uses `.maybeSingle()` on owner memberships and errors for users owning 2+ stores.
+  (`useDashboardData`/`menuService` read and insert fail → menus empty, menu adds fail). Fix: run
+  `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS sort_order integer NOT NULL DEFAULT 0;`
 - Mobile QA: the Chrome window can't be resized below desktop width here; render the app in a
   390×844 same-origin iframe instead (session is shared).

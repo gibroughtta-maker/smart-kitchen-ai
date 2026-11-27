@@ -82,13 +82,26 @@ describe('BusinessContext', () => {
 
         // Wait for data load
         await waitFor(() => {
-            expect(result.current.businesses).toHaveLength(1);
+            expect(result.current.businesses).toHaveLength(2);
         });
 
-        // Focus mode: only Cloud Cafe is visible, and it is auto-selected
-        expect(result.current.businesses[0].name).toBe('Cloud Cafe');
+        // All stores are visible; with more than one, none is auto-selected (Master View)
+        expect(result.current.businesses.map(b => b.name)).toEqual(['Cloud Cafe', 'Test Biz']);
         expect(result.current.businesses[0].accessRole).toBe('Manager');
-        await waitFor(() => expect(result.current.currentBusinessId).toBe('biz-1'));
-        expect(result.current.isMasterView).toBe(false);
+        expect(result.current.currentBusinessId).toBeNull();
+        expect(result.current.isMasterView).toBe(true);
+    });
+
+    it('opens the store directly when there is only one', async () => {
+        mockFrom.mockImplementation((table) => {
+            if (table === 'businesses') {
+                return { select: () => ({ eq: () => Promise.resolve({ data: [{ id: 'biz-9', name: 'Solo', owner_id: 'user-123', join_code: 'C' }], error: null }) }) };
+            }
+            const builder: any = { select: () => builder, eq: () => builder, then: (resolve: any) => resolve({ data: [], error: null }) };
+            return builder;
+        });
+        const wrapper = ({ children }: { children: ReactNode }) => <BusinessProvider>{children}</BusinessProvider>;
+        const { result } = renderHook(() => useBusiness(), { wrapper });
+        await waitFor(() => expect(result.current.currentBusinessId).toBe('biz-9'));
     });
 });

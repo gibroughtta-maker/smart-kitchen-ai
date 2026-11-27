@@ -10,18 +10,7 @@ vi.mock('../hooks/useVoiceInput', () => ({
     }),
 }));
 
-import { isFocusStore } from '../lib/BusinessContext';
 import PrepList from '../components/PrepList';
-
-describe('isFocusStore', () => {
-    it.each(['Cloud Cafe', 'cloudcafe', 'CLOUD-CAFE', 'Cloud Café', 'Cloud Cafe Soho'])(
-        'keeps %s',
-        (name) => expect(isFocusStore(name)).toBe(true)
-    );
-    it.each(['Test Store', 'Cloud Kitchen', 'Cafe Cloud', ''])('hides %s', (name) =>
-        expect(isFocusStore(name)).toBe(false)
-    );
-});
 
 describe('PrepList add', () => {
     it('adds a trimmed task via the Add button and clears the input', () => {

@@ -27,10 +27,6 @@ interface BusinessContextType {
 
 const BusinessContext = createContext<BusinessContextType | undefined>(undefined);
 
-// Focus mode: only the Cloud Cafe store is shown in the app (see CLAUDE.md).
-export const isFocusStore = (name: string): boolean =>
-    name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "").includes("cloudcafe");
-
 // ============ Provider ============
 interface BusinessProviderProps {
     children: ReactNode;
@@ -39,12 +35,11 @@ interface BusinessProviderProps {
 export function BusinessProvider({ children }: BusinessProviderProps) {
     const { user } = useAuthContext();
     const [staff, setStaff] = useState<Staff[]>([]);
-    const [allBusinesses, setBusinesses] = useState<Business[]>([]);
-    const businesses = allBusinesses.filter(b => isFocusStore(b.name));
+    const [businesses, setBusinesses] = useState<Business[]>([]);
     const [currentBusinessId, setCurrentBusinessId] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
 
-    // Only one store visible -> always work inside it (no master view / picker).
+    // Exactly one store -> open it directly (no picker).
     const onlyStoreId = businesses.length === 1 ? businesses[0].id : null;
     useEffect(() => {
         if (onlyStoreId && currentBusinessId !== onlyStoreId) setCurrentBusinessId(onlyStoreId);

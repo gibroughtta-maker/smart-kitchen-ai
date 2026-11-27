@@ -110,7 +110,7 @@ export function DesktopSidebar({
                             <div className="flex items-center space-x-3 truncate">
                                 <Building2 className="w-4 h-4 text-[#787774]" />
                                 <span className="font-semibold truncate">
-                                    {activeBusiness ? activeBusiness.name : 'Select Store'}
+                                    {activeBusiness ? activeBusiness.name : user.role === 'Manager' ? 'Master Dashboard' : 'Select Store'}
                                 </span>
                             </div>
                             <ChevronDown className="w-4 h-4 text-[#787774]" />
@@ -118,6 +118,16 @@ export function DesktopSidebar({
 
                         {isBusinessDropdownOpen && (
                             <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#2f2f2f] rounded-lg shadow-xl border border-[#e9e9e7] dark:border-[#2f2f2f] z-20 py-2">
+                                {user.role === 'Manager' && (
+                                    <button
+                                        onClick={() => onSwitchBusiness(null)}
+                                        className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-left hover:bg-[#f7f6f3] dark:hover:bg-[#3f3f3f] font-medium"
+                                    >
+                                        <span className="text-[#37352f] dark:text-[#e9e9e7]">Master View</span>
+                                        {!currentBusinessId && <Check className="w-4 h-4 text-[#27ae60]" />}
+                                    </button>
+                                )}
+
                                 {accessibleBusinesses.length > 0 ? (
                                     accessibleBusinesses.map(b => {
                                         const mem = user.role === 'Staff' ? staffMemberships.find(m => m.businessId === b.id) : null;

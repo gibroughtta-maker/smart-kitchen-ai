@@ -45,12 +45,13 @@ export function useManagerBusinessAutoRecovery(user: User | null): AutoRecoveryR
                 console.log('[Auto Recovery] Checking Manager business status...');
 
                 // 1. 检查Manager是否已有business
-                const { data: existingMembership, error: checkError } = await supabase
+                // limit(1), not maybeSingle(): owners of 2+ stores would get a "multiple rows" error
+                const { data: ownerships, error: checkError } = await supabase
                     .from('business_members')
-                    .select('business_id, businesses(id, name)')
+                    .select('business_id')
                     .eq('user_id', user.id)
                     .eq('role', 'owner')
-                    .maybeSingle();
+                    .limit(1);
 
                 if (checkError) {
                     console.error('[Auto Recovery] Check failed:', checkError);
@@ -58,8 +59,7 @@ export function useManagerBusinessAutoRecovery(user: User | null): AutoRecoveryR
                     return;
                 }
 
-                if (existingMembership) {
-                    console.log('[Auto Recovery] Business already exists:', existingMembership);
+                if (ownerships && ownerships.length > 0) {
                     return; // 已有business，无需恢复
                 }
 
