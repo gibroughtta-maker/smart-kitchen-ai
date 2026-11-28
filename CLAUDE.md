@@ -31,7 +31,7 @@
   owning or being an active member of a store. The login screen's Manager/Staff choice does NOT
   grant permissions. DB side: migration 017 (applied to prod 2026-11-28) + 018 (run it if `menu_items_insert` still exists).
   Routine lists (2026-11-28): all members view/apply/create/edit; deleting a list is manager-only
-  (migration 019, UI hides the delete button for staff).
+  (migration 019, applied to prod 2026-11-28; UI hides the delete button for staff).
 - **Shopping <-> inventory (2026-11-27):** marking a linked shopping item purchased adds
   `quantity_needed` to the inventory item's `quantity_value` (DB trigger, same unit only); un-marking
   subtracts it. Auto-generate low-stock threshold = item's `min_stock_level`, else Kitchen Wiki
