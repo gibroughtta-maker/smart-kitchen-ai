@@ -29,7 +29,7 @@
   staff), edit menu, shifts/wages, Store Ops. Members are only added via `/api/join-store` (service
   role) or by a manager; join-store never rewrites an existing membership. AI (`/api/ai`) requires
   owning or being an active member of a store. The login screen's Manager/Staff choice does NOT
-  grant permissions. DB side: migrations 017 + 018 (both applied to prod 2026-11-28).
+  grant permissions. DB side: migration 017 (applied to prod 2026-11-28) + 018 (run it if `menu_items_insert` still exists).
 - **Shopping <-> inventory (2026-11-27):** marking a linked shopping item purchased adds
   `quantity_needed` to the inventory item's `quantity_value` (DB trigger, same unit only); un-marking
   subtracts it. Auto-generate low-stock threshold = item's `min_stock_level`, else Kitchen Wiki
