@@ -49,8 +49,16 @@
   payloads (`services/geminiService.ts`); `api/ai.ts` converts them. JSON is requested via the prompt
   (schema appended); fences/`<think>` are stripped. Local dev: `local-ai-api` plugin in
   `vite.config.ts` serves `/api/ai` from `.env.local`. Vercel has Fluid Compute (300s max duration).
-- **Auth email:** Supabase requires email confirmation (`mailer_autoconfirm: false`). For real
-  staff sign-ups, Supabase needs custom SMTP (Resend), set in the Supabase dashboard, not in code.
+- **Auth email (2026-11-28):** "Confirm email" is OFF in Supabase (Auth > Sign In / Providers), so
+  sign-up returns a session immediately and no email is sent; `SupabaseLogin.tsx` already handles
+  the session path (Manager store created on the spot). Reason: SMTP never worked — the old Brevo
+  key (`smtp-relay.brevo.com:587`, sender `no-reply@guka.co.uk`) failed with `535 Authentication
+  failed`, which made every `/signup` return 500; Gmail SMTP was half-set (host/user
+  `smtp.gmail.com:465`, Gmail sender) but the app password was never created, so the stored SMTP
+  password is still the stale Brevo one. Resend needs a verified domain we own (`*.vercel.app` can't
+  be). To re-enable confirmation: fix SMTP first (new Brevo SMTP key or a Gmail app password), then
+  turn "Confirm email" back on. The Supabase MCP can read auth logs but can't change auth/SMTP
+  settings — use the dashboard (Chrome) for that.
 - Shopping List still reads `inventory_items` (search, supplier, auto-generate) even though the
   Inventory page is hidden — don't drop that dependency.
 
