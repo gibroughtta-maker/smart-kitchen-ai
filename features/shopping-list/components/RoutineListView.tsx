@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import { Plus, FileSpreadsheet, Play, Edit2, Trash2, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useRoutineLists } from '../hooks/useRoutineLists';
 import { useAuthContext } from '../../../lib/AuthContext';
+import { useBusiness } from '../../../lib/BusinessContext';
 import type { RoutineList, RoutineListItem, CreateRoutineListItem } from '../types';
 
 interface RoutineListViewProps {
@@ -15,6 +16,9 @@ interface RoutineListViewProps {
 
 const RoutineListView: React.FC<RoutineListViewProps> = ({ businessId, onApplyComplete }) => {
     const { user } = useAuthContext();
+    // Staff can use and edit lists; deleting a whole list is manager-only (migration 019).
+    const { activeBusiness } = useBusiness();
+    const canDeleteList = activeBusiness?.accessRole === 'Manager';
     const {
         lists,
         loading,
@@ -155,12 +159,14 @@ const RoutineListView: React.FC<RoutineListViewProps> = ({ businessId, onApplyCo
                                         )}
                                         <span>Apply</span>
                                     </button>
-                                    <button
-                                        onClick={() => handleDeleteList(list.id)}
-                                        className="p-1.5 text-gray-400 hover:text-red-500 rounded"
-                                    >
-                                        <Trash2 className="w-4 h-4" />
-                                    </button>
+                                    {canDeleteList && (
+                                        <button
+                                            onClick={() => handleDeleteList(list.id)}
+                                            className="p-1.5 text-gray-400 hover:text-red-500 rounded"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    )}
                                 </div>
                             </div>
 
