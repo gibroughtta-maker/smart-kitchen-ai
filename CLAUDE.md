@@ -5,7 +5,9 @@
 - **Navigation (2026-11-26):** mobile bottom bar = **Shop / Prep / Items** only. Every other entry
   (Overview, AI Chef, Store Ops, Upgrade, privacy, logout) is in the sidebar, which on mobile opens
   as a drawer from the header hamburger (`DesktopSidebar` `mobileOpen`/`onCloseMobile`); on desktop
-  the sidebar is always visible. `/`, login and unknown routes land on `/shopping-list`. Store join works on any page via `?join=true`
+  the sidebar is always visible. Sidebar module order (2026-11-29): Shopping List, Prep List,
+  Inventory (same order as the bottom bar), then Overview, AI Chef, Store Ops; the current page is a
+  dark filled row (`aria-current="page"`), hover is light grey. `/`, login and unknown routes land on `/shopping-list`. Store join works on any page via `?join=true`
   (`components/JoinStoreFlow.tsx`).
 - **All stores shown (2026-11-27, reverses the 2026-11-26 Cloud Cafe-only filter):** every store the
   user owns or has joined is listed. Exactly one store -> auto-selected (`lib/BusinessContext.tsx`);
@@ -37,6 +39,13 @@
   subtracts it. Auto-generate low-stock threshold = item's `min_stock_level`, else Kitchen Wiki
   `par_level` when units match. Items picked from inventory search are linked (`inventory_item_id`);
   duplicates are skipped by id and by name. Inventory page reloads on open.
+- **Overview has no prep list (2026-11-29):** prep tasks live only on the Prep page — neither the
+  manager Operations Overview nor the staff Overview renders `PrepList`.
+- **Routine lists link to inventory (2026-11-29):** applying a routine list links each item to the
+  store's inventory item with the same name (trimmed, case-insensitive; a name shared by several
+  inventory items stays unlinked), so purchases restock inventory like other linked items. Skips
+  items already pending by name or linked id, and repeats in the list (`utils/routineApply.ts`).
+  Setup (Inventory page) builds the item catalogue; routine lists are reusable shopping batches.
 - The Telegram bot (`mcp/kitchen-tools`) is not in use — don't change it for UI work.
 - **Telegram hidden (2026-11-27):** no Telegram/"Brain" UI anywhere — Store Ops has no Brain tab,
   Master/Staff dashboards don't render `features/brain` components. The code stays in `features/brain`.
@@ -49,6 +58,10 @@
   payloads (`services/geminiService.ts`); `api/ai.ts` converts them. JSON is requested via the prompt
   (schema appended); fences/`<think>` are stripped. Local dev: `local-ai-api` plugin in
   `vite.config.ts` serves `/api/ai` from `.env.local`. Vercel has Fluid Compute (300s max duration).
+  Server-side limits (verified live 2026-11-29): auth + active store membership, 20 req/min per user
+  (in-memory, per instance), prompt <= 50,000 chars, <= 4 images (jpeg/png/webp/gif, 5MB), output
+  <= 8192 tokens. UI AI features: AI Chef recipes, menu photo scan, Insights; none takes free text,
+  so the client-side topic filter in `askOperationsAdvisor` is currently unused.
 - **Auth email (2026-11-28):** "Confirm email" is OFF in Supabase (Auth > Sign In / Providers), so
   sign-up returns a session immediately and no email is sent; `SupabaseLogin.tsx` already handles
   the session path (Manager store created on the spot). Reason: SMTP never worked — the old Brevo
@@ -68,6 +81,10 @@
   data on Supabase project `beznauuvisiffmfbwoyw` (same account). Free-tier Supabase auto-pauses
   when idle — if the site can't reach the DB, check the project isn't paused first.
 - Not on Railway.
+- Vercel bot challenge is on: `curl` to the site gets 403 (`X-Vercel-Mitigated: challenge`); check
+  the live site in Chrome instead. The Vercel MCP here is a different account (can't see the project).
+- Pushing: the stored git credential for `Sheldon010507` prompts; push with
+  `git -c credential.helper= -c "credential.helper=!gh auth git-credential" push <repo-url> main`.
 - Known prod DB mismatches (2026-11-26; fixed by migration 017 once it is run): `menu_items.sort_order` does not exist
   (`useDashboardData`/`menuService` read and insert fail → menus empty, menu adds fail). Fix: run
   `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS sort_order integer NOT NULL DEFAULT 0;`
