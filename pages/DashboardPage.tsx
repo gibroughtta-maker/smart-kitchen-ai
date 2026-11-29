@@ -16,7 +16,6 @@ import { ChefHat } from 'lucide-react';
 import { OperationsPage } from '../features/operations';
 
 import { useLocation, useNavigate } from 'react-router-dom';
-import { mapPrepTaskRow } from '../hooks/usePrepTasks';
 
 export const DashboardPage = () => {
     const { activeBusiness, currentBusinessId, isMasterView,
@@ -29,7 +28,6 @@ export const DashboardPage = () => {
     const {
         shifts, setShifts,
         menu, setMenu,
-        prepTasks, setPrepTasks,
         staff, setStaff,
         refreshDashboard
     } = useDashboardData(currentBusinessId);
@@ -132,92 +130,6 @@ export const DashboardPage = () => {
         setMenu(prev => prev.map(m => m.id === item.id ? item : m));
     };
 
-    const handleAddTask = async (text: string) => {
-        if (!currentBusinessId || !user) return;
-        const taskText = text.trim();
-        if (!taskText) return;
-
-        const { supabase } = await import('../lib/supabase');
-        const { data, error } = await supabase
-            .from('prep_tasks')
-            .insert({
-                business_id: currentBusinessId,
-                task_text: taskText,
-                completed: false,
-                task_date: new Date().toISOString().split('T')[0],
-                priority: 1,
-                created_by: user.id
-            })
-            .select('*')
-            .single();
-
-        if (error) {
-            console.error('Failed to add prep task:', error);
-            alert('Failed to add prep task');
-            return;
-        }
-
-        setPrepTasks(prev => [...prev, {
-            id: data.id,
-            businessId: data.business_id,
-            taskText: data.task_text,
-            completed: data.completed,
-            taskDate: data.task_date,
-            priority: data.priority,
-            createdAt: data.created_at,
-            assignedTo: data.assigned_to,
-            completedAt: data.completed_at,
-            completedBy: data.completed_by,
-            createdBy: data.created_by
-        }]);
-    }
-
-    const handleDeletePrepTask = async (id: string) => {
-        if (!currentBusinessId) return;
-
-        const { supabase } = await import('../lib/supabase');
-        const { error } = await supabase
-            .from('prep_tasks')
-            .delete()
-            .eq('id', id)
-            .eq('business_id', currentBusinessId);
-
-        if (error) {
-            console.error('Failed to delete prep task:', error);
-            alert('Failed to delete prep task');
-            return;
-        }
-
-        setPrepTasks(prev => prev.filter(t => t.id !== id));
-    };
-
-    // Ticking marks done (who + when) — never deletes (see CLAUDE.md "Done tracking").
-    const handleTogglePrepTask = async (id: string) => {
-        const task = prepTasks.find(t => t.id === id);
-        if (!currentBusinessId || !user || !task) return;
-
-        const { supabase } = await import('../lib/supabase');
-        const patch = task.completed
-            ? { completed: false, completed_at: null, completed_by: null }
-            : { completed: true, completed_at: new Date().toISOString(), completed_by: user.id };
-        const { data, error } = await supabase
-            .from('prep_tasks')
-            .update(patch)
-            .eq('id', id)
-            .eq('business_id', currentBusinessId)
-            .select('*')
-            .single();
-
-        if (error) {
-            console.error('Failed to update prep task:', error);
-            alert('Failed to update prep task');
-            return;
-        }
-
-        const updated = mapPrepTaskRow(data);
-        setPrepTasks(prev => prev.map(t => (t.id === id ? updated : t)));
-    };
-
     // Derived values
     const filteredInventory = currentBusinessId
         ? inventory.filter(i => i.businessId === currentBusinessId)
@@ -277,13 +189,9 @@ export const DashboardPage = () => {
                     activeBusiness={activeBusiness || null}
                     inventory={filteredInventory}
                     menu={menu}
-                    tasks={prepTasks}
                     onAddMenuItem={handleAddMenuItem}
                     onDeleteMenuItem={handleDeleteMenuItem}
                     onUpdateMenuItem={handleUpdateMenuItem}
-                    onAddTask={handleAddTask}
-                    onToggleTask={handleTogglePrepTask}
-                    onDeleteTask={handleDeletePrepTask}
                     onOpenJoinStore={() => setIsJoinStoreModalOpen(true)}
                 />
             );

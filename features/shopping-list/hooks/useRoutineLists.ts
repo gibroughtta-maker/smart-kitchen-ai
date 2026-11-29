@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../../lib/supabase';
 import type { RoutineList, RoutineListItem, CreateRoutineList, CreateRoutineListItem } from '../types';
+import { planRoutineApply } from '../utils/routineApply';
 
 interface UseRoutineListsOptions {
     businessId: string | null;
@@ -215,29 +216,28 @@ export function useRoutineLists({ businessId }: UseRoutineListsOptions): UseRout
             const list = lists.find(l => l.id === listId);
             if (!list) throw new Error('List not found');
 
-            // 🆕 Get existing pending items for deduplication
-            const { data: existingItems } = await supabase
-                .from('shopping_list')
-                .select('item_name')
-                .eq('business_id', list.business_id)
-                .eq('status', 'pending');
+            // Pending items (dedupe) and inventory names (link, so purchases restock inventory)
+            const [pendingRes, inventoryRes] = await Promise.all([
+                supabase
+                    .from('shopping_list')
+                    .select('item_name, inventory_item_id')
+                    .eq('business_id', list.business_id)
+                    .eq('status', 'pending'),
+                supabase
+                    .from('inventory_items')
+                    .select('id, name')
+                    .eq('business_id', list.business_id),
+            ]);
+            if (pendingRes.error) throw new Error(pendingRes.error.message);
+            if (inventoryRes.error) throw new Error(inventoryRes.error.message);
 
-            const existingNames = new Set(
-                (existingItems ?? []).map(i => i.item_name.toLowerCase().trim())
-            );
+            const { toAdd, skipped } = planRoutineApply<RoutineListItem>(items, pendingRes.data ?? [], inventoryRes.data ?? []);
+            if (toAdd.length === 0) return { added: 0, skipped, error: null };
 
-            // Insert each item into shopping_list (skip duplicates)
-            let added = 0;
-            let skipped = 0;
-            for (const item of items) {
-                // Skip if already exists in pending list
-                if (existingNames.has(item.item_name.toLowerCase().trim())) {
-                    skipped++;
-                    continue;
-                }
-
-                const { error } = await supabase.from('shopping_list').insert({
+            const { error: insertError } = await supabase.from('shopping_list').insert(
+                toAdd.map(({ item, inventoryItemId }) => ({
                     business_id: list.business_id,
+                    inventory_item_id: inventoryItemId,
                     item_name: item.item_name,
                     quantity_needed: item.quantity_needed,
                     unit: item.unit,
@@ -247,12 +247,11 @@ export function useRoutineLists({ businessId }: UseRoutineListsOptions): UseRout
                     status: 'pending' as const,
                     created_by: userId,
                     notes: item.notes,
-                });
+                }))
+            );
+            if (insertError) throw new Error(insertError.message);
 
-                if (!error) added++;
-            }
-
-            return { added, skipped, error: null };
+            return { added: toAdd.length, skipped, error: null };
         } catch (err: any) {
             return { added: 0, skipped: 0, error: err.message || 'Failed to apply list' };
         }

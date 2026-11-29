@@ -67,6 +67,16 @@ export function DesktopSidebar({
         onCloseMobile?.();
     };
 
+    // Same order as the mobile bottom bar (Shop / Prep / Items) first, then the rest.
+    const navItems = [
+        { id: ViewState.SHOPPING, label: 'Shopping List', icon: ShoppingCart },
+        { id: ViewState.PREP, label: 'Prep List', icon: ClipboardList },
+        { id: ViewState.INVENTORY, label: 'Inventory', icon: Refrigerator },
+        { id: ViewState.DASHBOARD, label: 'Overview', icon: LayoutDashboard },
+        { id: ViewState.CHEF, label: 'AI Chef', icon: ChefHat },
+        ...(user.role === 'Manager' ? [{ id: ViewState.RESTAURANT, label: 'Store Ops', icon: Store }] : []),
+    ];
+
     return (
         <>
         {mobileOpen && (
@@ -177,73 +187,20 @@ export function DesktopSidebar({
                 <div className="space-y-1">
                     <div className="px-4 py-2 text-xs font-bold text-[#787774] uppercase tracking-widest mb-2">Modules</div>
 
-                    <button
-                        onClick={() => go(ViewState.SHOPPING)}
-                        className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.SHOPPING
-                            ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
-                            : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
-                            }`}
-                    >
-                        <ShoppingCart className="w-5 h-5" />
-                        <span>Shopping List</span>
-                    </button>
-
-                    <button
-                        onClick={() => go(ViewState.PREP)}
-                        className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.PREP
-                            ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
-                            : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
-                            }`}
-                    >
-                        <ClipboardList className="w-5 h-5" />
-                        <span>Prep List</span>
-                    </button>
-
-                    <button
-                        onClick={() => go(ViewState.DASHBOARD)}
-                        className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.DASHBOARD
-                            ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
-                            : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
-                            }`}
-                    >
-                        <LayoutDashboard className="w-5 h-5" />
-                        <span>Overview</span>
-                    </button>
-
-                    <button
-                        onClick={() => go(ViewState.INVENTORY)}
-                        className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.INVENTORY
-                            ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
-                            : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
-                            }`}
-                    >
-                        <Refrigerator className="w-5 h-5" />
-                        <span>Inventory</span>
-                    </button>
-
-                    <button
-                        onClick={() => go(ViewState.CHEF)}
-                        className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.CHEF
-                            ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
-                            : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
-                            }`}
-                    >
-                        <ChefHat className="w-5 h-5" />
-                        <span>AI Chef</span>
-                    </button>
-
-                    {user.role === 'Manager' && (
+                    {navItems.map(({ id, label, icon: Icon }) => (
                         <button
-                            onClick={() => go(ViewState.RESTAURANT)}
-                            className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-all ${view === ViewState.RESTAURANT
-                                ? 'bg-[#f7f6f3] dark:bg-[#2f2f2f] text-[#37352f] dark:text-[#e9e9e7] font-semibold border border-[#e9e9e7] dark:border-[#2f2f2f]'
-                                : 'text-[#37352f] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f]'
+                            key={id}
+                            onClick={() => go(id)}
+                            aria-current={view === id ? 'page' : undefined}
+                            className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm transition-colors ${view === id
+                                ? 'bg-[#37352f] dark:bg-[#e9e9e7] text-white dark:text-[#191919] font-semibold'
+                                : 'text-[#787774] dark:text-[#9b9a97] hover:text-[#37352f] dark:hover:text-[#e9e9e7] hover:bg-[#f7f6f3] dark:hover:bg-[#2f2f2f] active:bg-[#e9e9e7] dark:active:bg-[#3f3f3f]'
                                 }`}
                         >
-                            <Store className="w-5 h-5" />
-                            <span>Store Ops</span>
+                            <Icon className="w-5 h-5" />
+                            <span>{label}</span>
                         </button>
-                    )}
+                    ))}
                 </div>
             </div>
 

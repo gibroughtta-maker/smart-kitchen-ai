@@ -2,7 +2,7 @@
  * StaffDashboard Component
  * 
  * Single store overview for staff members
- * Shows inventory overview, menu manager, and prep list
+ * Shows inventory overview and menu manager
  * 
  * Extracted from App.tsx
  */
@@ -11,21 +11,16 @@ import React from 'react';
 import { Store } from 'lucide-react';
 import StaffInventoryOverview from '../../components/StaffInventoryOverview';
 import { MenuManager } from '../menu';
-import PrepList from '../../components/PrepList';
-import { InventoryItem, MenuItem, PrepTask, User, Business } from '../../types';
+import { InventoryItem, MenuItem, User, Business } from '../../types';
 
 interface StaffDashboardProps {
     user: User;
     activeBusiness: Business | null;
     inventory: InventoryItem[];
     menu: MenuItem[];
-    tasks: PrepTask[];
     onAddMenuItem: (item: any) => void;
     onDeleteMenuItem: (id: string) => void;
     onUpdateMenuItem: (item: any) => void;
-    onAddTask: (text: string) => void;
-    onToggleTask: (id: string) => void;
-    onDeleteTask: (id: string) => void;
     onOpenJoinStore: () => void;
 }
 
@@ -34,13 +29,9 @@ export function StaffDashboard({
     activeBusiness,
     inventory,
     menu,
-    tasks,
     onAddMenuItem,
     onDeleteMenuItem,
     onUpdateMenuItem,
-    onAddTask,
-    onToggleTask,
-    onDeleteTask,
     onOpenJoinStore,
 }: StaffDashboardProps) {
 
@@ -65,28 +56,14 @@ export function StaffDashboard({
                     <>
                         <StaffInventoryOverview inventory={inventory} />
 
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                            <div className="lg:col-span-2">
-                                <MenuManager
-                                    menu={menu}
-                                    inventory={inventory}
-                                    onAddMenuItem={onAddMenuItem}
-                                    onDeleteMenuItem={onDeleteMenuItem}
-                                    onUpdateMenuItem={onUpdateMenuItem}
-                                    isStaff={true}
-                                />
-                            </div>
-
-                            <div className="h-[600px]">
-                                <PrepList
-                                    tasks={tasks}
-                                    currentUser={user}
-                                    onAddTask={onAddTask}
-                                    onToggleTask={onToggleTask}
-                                    onDeleteTask={onDeleteTask}
-                                />
-                            </div>
-                        </div>
+                        <MenuManager
+                            menu={menu}
+                            inventory={inventory}
+                            onAddMenuItem={onAddMenuItem}
+                            onDeleteMenuItem={onDeleteMenuItem}
+                            onUpdateMenuItem={onUpdateMenuItem}
+                            isStaff={true}
+                        />
                     </>
                 ) : (
                     <div className="flex flex-col items-center justify-center py-20 border-2 border-dashed border-border rounded-xl">

@@ -18,6 +18,8 @@ export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
 export const MAX_IMAGES = 4;
 /** Upper bound on answer length a client can request (cost control). */
 export const MAX_OUTPUT_TOKENS = 8192;
+/** Upper bound on prompt size (cost control); the app's largest prompt, recipes over a big inventory, stays well under it. */
+export const MAX_PROMPT_CHARS = 50_000;
 
 /** `NVIDIA_MODEL` overrides everything; `NVIDIA_TEXT_MODEL` overrides it for text-only requests. */
 export const pickNimModel = (req: AiRequest, env: Record<string, string | undefined>): string =>
@@ -60,6 +62,7 @@ function parseImage(v: unknown, index: number): AiImage | string {
 export function parseAiRequest(body: unknown): AiRequest | string {
     if (!isRecord(body)) return 'Invalid JSON body';
     const prompt = typeof body.prompt === 'string' ? body.prompt : '';
+    if (prompt.length > MAX_PROMPT_CHARS) return `Prompt is too long (max ${MAX_PROMPT_CHARS} characters)`;
 
     const rawImages: unknown[] = Array.isArray(body.images)
         ? body.images.slice(0, MAX_IMAGES)

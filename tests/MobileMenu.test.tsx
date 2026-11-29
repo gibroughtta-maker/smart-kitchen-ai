@@ -38,6 +38,13 @@ describe('Mobile navigation', () => {
         );
 
         expect(container.querySelector('aside')?.className).toMatch(/(^|\s)flex(\s|$)/);
+        // Module order follows the bottom bar first; only the current view is marked active
+        const modules = screen.getAllByRole('button')
+            .map(b => b.textContent)
+            .filter(t => ['Shopping List', 'Prep List', 'Inventory', 'Overview', 'AI Chef', 'Store Ops'].includes(t ?? ''));
+        expect(modules).toEqual(['Shopping List', 'Prep List', 'Inventory', 'Overview', 'AI Chef', 'Store Ops']);
+        expect(screen.getByRole('button', { name: 'Shopping List' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('button', { name: 'Overview' })).not.toHaveAttribute('aria-current');
         fireEvent.click(screen.getByRole('button', { name: /store ops/i }));
         expect(setView).toHaveBeenCalledWith(ViewState.RESTAURANT);
         expect(onCloseMobile).toHaveBeenCalledTimes(1);
