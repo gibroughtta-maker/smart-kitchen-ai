@@ -80,6 +80,11 @@
 - Deployment: web on Vercel (`smart-kitchen-ai.vercel.app`, under the `sheldon010507` account),
   data on Supabase project `beznauuvisiffmfbwoyw` (same account). Free-tier Supabase auto-pauses
   when idle — if the site can't reach the DB, check the project isn't paused first.
+  White screen after login with the login page fine = Supabase unreachable (the app retries the
+  token refresh and renders nothing). Check edge logs (`query_logs`, source `edge_logs`) for 5xx.
+  2026-12-10: after a platform-side restart (~09:50 UTC) every keyed request got 526 for ~2 min
+  while the project still said `ACTIVE_HEALTHY` and the status page was green; it recovered on its
+  own — wait a few minutes before restarting the project.
 - Not on Railway.
 - Vercel bot challenge is on: `curl` to the site gets 403 (`X-Vercel-Mitigated: challenge`); check
   the live site in Chrome instead. The Vercel MCP here is a different account (can't see the project).
