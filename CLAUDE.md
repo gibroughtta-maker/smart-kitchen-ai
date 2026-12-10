@@ -83,8 +83,10 @@
 - Not on Railway.
 - Vercel bot challenge is on: `curl` to the site gets 403 (`X-Vercel-Mitigated: challenge`); check
   the live site in Chrome instead. The Vercel MCP here is a different account (can't see the project).
-- Pushing: the stored git credential for `Sheldon010507` prompts; push with
-  `git -c credential.helper= -c "credential.helper=!gh auth git-credential" push <repo-url> main`.
+- Pushing: the stored git credential for `Sheldon010507` prompts, and the `origin` URL embeds that
+  username so the gh helper won't answer for it. Push to the plain URL (no username; repo now lives at
+  `gibroughtta-maker/smart-kitchen-ai`, the old `sheldon010507-collab` URL redirects):
+  `git -c credential.helper= -c "credential.helper=!gh auth git-credential" push https://github.com/gibroughtta-maker/smart-kitchen-ai.git main`.
 - Known prod DB mismatches (2026-11-26; fixed by migration 017 once it is run): `menu_items.sort_order` does not exist
   (`useDashboardData`/`menuService` read and insert fail → menus empty, menu adds fail). Fix: run
   `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS sort_order integer NOT NULL DEFAULT 0;`
