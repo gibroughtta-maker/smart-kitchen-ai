@@ -8,6 +8,7 @@
 
 import React from 'react';
 import { OperationsLayout } from './components/OperationsLayout';
+import { useBusiness } from '../../lib/BusinessContext';
 import { OverviewTab } from './components/overview/OverviewTab';
 import { StaffTab } from './components/staff/StaffTab';
 import { MenuTab } from './components/menu/MenuTab';
@@ -21,5 +22,13 @@ export const OperationsPage: React.FC = () => {
         { id: 'insights', label: 'Insights', component: InsightsTab },
     ];
 
-    return <OperationsLayout tabs={tabs} />;
+    const { activeBusiness } = useBusiness();
+
+    return (
+        <OperationsLayout
+            tabs={tabs}
+            storeName={activeBusiness?.name}
+            storeCode={activeBusiness?.joinCode}
+        />
+    );
 };

@@ -17,11 +17,15 @@ interface Tab {
 interface OperationsLayoutProps {
     tabs: Tab[];
     defaultTab?: string;
+    storeName?: string;
+    storeCode?: string;
 }
 
 export const OperationsLayout: React.FC<OperationsLayoutProps> = ({
     tabs,
-    defaultTab = tabs[0]?.id
+    defaultTab = tabs[0]?.id,
+    storeName,
+    storeCode
 }) => {
     const [activeTab, setActiveTab] = useState(defaultTab);
 
@@ -31,7 +35,17 @@ export const OperationsLayout: React.FC<OperationsLayoutProps> = ({
         <div className="space-y-12 animate-in fade-in duration-500">
             {/* Header with Tabs */}
             <div className="border-b border-[#e9e9e7]">
-                <h2 className="text-2xl font-bold text-[#37352f] mb-6">Operations</h2>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-6">
+                    <h2 className="text-2xl font-bold text-[#37352f]">{storeName || 'Operations'}</h2>
+                    {storeCode && (
+                        <span
+                            data-testid="store-code"
+                            className="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500 font-mono border border-gray-200 select-all"
+                        >
+                            {storeCode}
+                        </span>
+                    )}
+                </div>
                 <div className="flex space-x-6 pb-px overflow-x-auto">
                     {tabs.map(tab => (
                         <button

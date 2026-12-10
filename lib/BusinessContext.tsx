@@ -167,7 +167,7 @@ export function BusinessProvider({ children }: BusinessProviderProps) {
             const { data: biz, error } = await supabase
                 .from('businesses')
                 .insert({ name: name.trim(), owner_id: userId })
-                .select('id, name, owner_id')
+                .select('id, name, owner_id, join_code')
                 .single();
 
             if (error) throw error;
@@ -185,7 +185,7 @@ export function BusinessProvider({ children }: BusinessProviderProps) {
                 name: biz.name,
                 ownerId: biz.owner_id,
                 accessRole: 'Manager',
-                joinCode: 'PENDING',
+                joinCode: biz.join_code || '',
                 customCategories: ['Produce', 'Dairy', 'Meat', 'Pantry'],
                 customLocations: ['Fridge', 'Freezer', 'Pantry'],
                 pendingStaffIds: [],
