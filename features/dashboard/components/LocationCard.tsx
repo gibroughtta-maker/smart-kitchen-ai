@@ -36,27 +36,27 @@ export function LocationCard({
             className="bg-white dark:bg-gray-800 p-8 rounded-xl border border-gray-200 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500 hover:shadow-md transition-all cursor-pointer group relative"
         >
             {/* Header */}
-            <div className="flex justify-between items-start mb-8">
-                <div className="pr-10">
-                    <h3 className="font-bold text-xl text-gray-900 dark:text-white mb-2 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors">
-                        {business.name}
-                    </h3>
-                    {business.address && (
-                        <div className="flex items-center text-sm text-gray-500 dark:text-gray-400">
-                            <MapPin className="w-4 h-4 mr-1.5" />
-                            <span className="truncate">{business.address}</span>
-                        </div>
-                    )}
-                </div>
-                <span className="text-xs bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded text-gray-500 dark:text-gray-400 font-mono border border-gray-200 dark:border-gray-600">
-                    {business.joinCode}
-                </span>
+            <div className="mb-8 pr-10">
+                <h3 className="font-bold text-xl text-gray-900 dark:text-white mb-2 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors">
+                    {business.name}
+                </h3>
+                {business.address && (
+                    <div className="flex items-center text-sm text-gray-500 dark:text-gray-400">
+                        <MapPin className="w-4 h-4 mr-1.5" />
+                        <span className="truncate">{business.address}</span>
+                    </div>
+                )}
+                {business.joinCode && (
+                    <span className="inline-block mt-2 text-xs bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded text-gray-500 dark:text-gray-400 font-mono border border-gray-200 dark:border-gray-600">
+                        {business.joinCode}
+                    </span>
+                )}
             </div>
 
             {/* Edit Button */}
             <button
                 onClick={onEdit}
-                className="absolute top-6 right-12 p-2 text-gray-400 dark:text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors z-10"
+                className="absolute top-6 right-6 p-2 text-gray-400 dark:text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors z-10"
             >
                 <Edit className="w-4 h-4" />
             </button>
