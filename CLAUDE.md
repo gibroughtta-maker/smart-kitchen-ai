@@ -39,6 +39,9 @@
   subtracts it. Auto-generate low-stock threshold = item's `min_stock_level`, else Kitchen Wiki
   `par_level` when units match. Items picked from inventory search are linked (`inventory_item_id`);
   duplicates are skipped by id and by name. Inventory page reloads on open.
+- **Store code visible (2026-12-10):** the join code (`businesses.join_code`, DB default) shows on
+  Master View cards (`LocationCard`) AND in the single-store Overview/Store Ops header
+  (`OperationsLayout`, store name + code chip). `StoreDashboard` is unused — don't fix things there.
 - **Overview has no prep list (2026-11-29):** prep tasks live only on the Prep page — neither the
   manager Operations Overview nor the staff Overview renders `PrepList`.
 - **Routine lists link to inventory (2026-11-29):** applying a routine list links each item to the
