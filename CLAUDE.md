@@ -14,8 +14,10 @@
   more than one -> pick in the store switcher, and Managers also get "Master View" (all locations).
   Pages that need a store show `NoStoreSelected` until one is picked.
 - **Done tracking (2026-11-26):** ticking a prep task marks it done (`completed`, `completed_at`,
-  `completed_by`) — it is never deleted; only the trash button deletes. Done tasks show in a "Done"
-  section for 14 days (`DONE_HISTORY_DAYS`). Shopping "purchased" records `purchased_at` +
+  `completed_by`) — ticking never deletes; only the trash button deletes. Done tasks show in a "Done"
+  section for 7 days (`DONE_HISTORY_DAYS`). Retention (2026-12-16): pg_cron job
+  `purge-old-prep-tasks` (03:00 UTC daily, migration 020, applied to prod) deletes done tasks whose
+  `completed_at` is older than 7 days; open tasks are never auto-deleted. Shopping "purchased" records `purchased_at` +
   `purchased_by` (DB trigger, migration `016_done_tracking.sql`). Both lists are grouped by local
   day (`utils/dateGroups.ts`): open items by date added, done items by date done; names come from
   the `get_business_member_names` RPC (falls back to "You"/"Staff" if migration 016 isn't applied).

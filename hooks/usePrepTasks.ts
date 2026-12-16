@@ -3,8 +3,8 @@ import { supabase } from '../lib/supabase';
 import { Database, PrepTask } from '../types';
 import { toLocalDayKey } from '../utils/dateGroups';
 
-/** How long completed tasks stay visible in the Done section. */
-export const DONE_HISTORY_DAYS = 14;
+/** How long completed tasks stay visible in the Done section; the DB purges older ones (migration 020). */
+export const DONE_HISTORY_DAYS = 7;
 
 export function mapPrepTaskRow(row: Database.PrepTaskRow): PrepTask {
     return {
