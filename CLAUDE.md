@@ -41,6 +41,17 @@
   subtracts it. Auto-generate low-stock threshold = item's `min_stock_level`, else Kitchen Wiki
   `par_level` when units match. Items picked from inventory search are linked (`inventory_item_id`);
   duplicates are skipped by id and by name. Inventory page reloads on open.
+- **Voice stock update (2026-12-17):** Inventory page mic button -> `VoiceStockPanel`. Staff speak
+  **English** (en-GB). Browser Web Speech does live dictation (`hooks/useDictation.ts`: auto-restart,
+  screen wake lock; Android = one phrase per session), `/api/ai` only extracts updates, and
+  `utils/voiceStock.ts` does matching, unit conversion and arithmetic. Nothing is written until
+  "Apply" (`services/stockChanges.ts`, quantities only; never deletes or changes prices). Unknown
+  items are added as New; a unit that can't convert (box -> g) leaves the quantity blank to type.
+  Why not others: NIM's only audio model on our key (nemotron-3-nano-omni) is fine in English
+  (~2s) but unusable in Chinese; OpenRouter `fish-audio/transcribe-2-pro:free` is not streaming and
+  needs a key. Prompt gotchas (4B model): quote `heard` words first, ask for unit "none" not ""
+  (empty values get dropped -> broken JSON).
+  QA: Chrome's recogniser ignores fake-microphone flags; pass a track to `recognition.start(track)`.
 - **Store code visible (2026-12-10):** the join code (`businesses.join_code`, DB default) shows on
   Master View cards (`LocationCard`) AND in the single-store Overview/Store Ops header
   (`OperationsLayout`, store name + code chip). `StoreDashboard` is unused — don't fix things there.

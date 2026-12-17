@@ -4,6 +4,7 @@ import { useBusiness } from '../lib/BusinessContext';
 import { useInventoryContext } from '../lib/InventoryContext';
 import { useAuthContext } from '../lib/AuthContext';
 import { InventoryView } from '../features/inventory/InventoryView';
+import { VoiceStockPanel } from '../features/inventory/VoiceStockPanel';
 import EditItemModal from '../components/EditItemModal';
 import WastageModal from '../components/WastageModal';
 import { InventorySetupWizard, DraftInventoryItem, MergeStrategy } from '../components/setup';
@@ -32,6 +33,7 @@ export const InventoryPage = () => {
     const [wastageItem, setWastageItem] = useState<InventoryItem | null>(null);
     const [isMetaManagerOpen, setIsMetaManagerOpen] = useState(false);
     const [isSetupWizardOpen, setIsSetupWizardOpen] = useState(false);
+    const [isVoiceOpen, setIsVoiceOpen] = useState(false);
 
     // Meta Manager State
     const [metaTab, setMetaTab] = useState<'categories' | 'locations' | 'containers'>('categories');
@@ -192,9 +194,19 @@ export const InventoryPage = () => {
                     setEditingItem(null);
                     setIsEditModalOpen(true);
                 }}
+                onOpenVoice={() => setIsVoiceOpen(true)}
                 onWastage={setWastageItem}
                 onOpenSetupWizard={() => setIsSetupWizardOpen(true)}
             />
+
+            {isVoiceOpen && activeBusiness && (
+                <VoiceStockPanel
+                    businessId={activeBusiness.id}
+                    inventory={inventoryCtx.inventory.filter(i => i.businessId === activeBusiness.id)}
+                    onClose={() => setIsVoiceOpen(false)}
+                    onSaved={() => loadInventory(activeBusiness.id)}
+                />
+            )}
 
             <EditItemModal
                 canEditPrice={isStoreManager}

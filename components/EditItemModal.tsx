@@ -170,7 +170,7 @@ const EditItemModal: React.FC<Props> = ({ isOpen, onClose, onSave, item, categor
                   onChange={handleChange}
                   className="w-1/3 px-2 py-2.5 rounded-lg border border-border bg-white text-gray-900 text-sm focus:outline-none focus:border-accent"
                 >
-                  {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                  {[...new Set([...UNITS, formData.quantityUnit || 'pcs'])].map(u => <option key={u} value={u}>{u}</option>)}
                 </select>
               </div>
             </div>

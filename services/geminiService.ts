@@ -6,6 +6,7 @@ import {
   sanitizeKnownItems,
   validateInvoiceScanResult,
 } from './invoiceVision';
+import { buildStockSpeechPrompt, parseSpokenUpdates, SPOKEN_UPDATES_SCHEMA, SpokenUpdate } from '../utils/voiceStock';
 
 const INVOICE_ITEM_SCHEMA = {
   type: "OBJECT",
@@ -243,6 +244,15 @@ Return JSON array of recipes.
     try { return JSON.parse(text); } catch { return []; }
   }
   return [];
+};
+
+/** Extracts stock updates from dictated speech. One retry, because NIM occasionally answers 502. */
+export const parseStockSpeech = async (speech: string, itemNames: string[]): Promise<SpokenUpdate[]> => {
+  const attempt = async () => parseSpokenUpdates(await callGeminiApi({
+    prompt: buildStockSpeechPrompt(speech, itemNames),
+    config: { temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json', responseSchema: SPOKEN_UPDATES_SCHEMA },
+  }));
+  return attempt().catch(attempt);
 };
 
 export const getQuickKitchenTip = async (query: string): Promise<string> => {

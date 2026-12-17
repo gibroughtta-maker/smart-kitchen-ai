@@ -1,0 +1,78 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const parse = vi.fn();
+const save = vi.fn();
+let speak: (text: string) => void = () => undefined;
+
+vi.mock('../../../services/geminiService', () => ({ parseStockSpeech: (...a: unknown[]) => parse(...a) }));
+vi.mock('../../../services/stockChanges', () => ({ saveStockChanges: (...a: unknown[]) => save(...a) }));
+vi.mock('../../../hooks/useDictation', () => ({
+    useDictation: (onSentence: (text: string) => void) => {
+        speak = onSentence;
+        return { supported: true, listening: true, interim: '', error: null, start, stop };
+    },
+}));
+const start = vi.fn();
+const stop = vi.fn();
+
+import { VoiceStockPanel } from '../../../features/inventory/VoiceStockPanel';
+
+const inventory = [{ id: 'm', businessId: 'b', name: 'Milk', quantity: '5 L', quantityValue: 5, quantityUnit: 'L', category: '', location: 'Fridge', expiryDate: '', addedDate: '' }];
+const onClose = vi.fn();
+const onSaved = vi.fn().mockResolvedValue(undefined);
+const open = () => render(<VoiceStockPanel businessId="b" inventory={inventory} onClose={onClose} onSaved={onSaved} />);
+
+describe('VoiceStockPanel', () => {
+    beforeEach(() => { vi.clearAllMocks(); });
+
+    it('turns speech into changes and saves them with one tap', async () => {
+        parse.mockResolvedValue([{ item: 'Milk', action: 'set', value: 3, unit: 'L' }, { item: 'lemon', action: 'add', value: 6, unit: '' }]);
+        save.mockResolvedValue(['m', 'new:lemon']);
+        open();
+        expect(start).toHaveBeenCalled();
+        await act(async () => speak('three litres of milk and six lemons'));
+        expect(parse).toHaveBeenCalledWith('three litres of milk and six lemons', ['Milk']);
+        expect((await screen.findByLabelText<HTMLInputElement>('Milk quantity')).value).toBe('3');
+        expect(screen.getByText('New')).toBeTruthy();
+
+        fireEvent.change(screen.getByLabelText('Milk quantity'), { target: { value: '4' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Apply 2' }));
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
+        expect(save.mock.calls[0][0]).toEqual(expect.arrayContaining([expect.objectContaining({ itemId: 'm', mode: 'set', amount: 4 })]));
+        expect(onSaved).toHaveBeenCalled();
+    });
+
+    it('joins a product and its amount spoken across a pause, without an AI call for the first half', async () => {
+        parse.mockResolvedValue([]);
+        open();
+        await act(async () => speak('milk'));
+        expect(parse).not.toHaveBeenCalled();
+        await act(async () => speak('three litres'));
+        expect(parse).toHaveBeenCalledWith('milk. three litres', ['Milk']);
+    });
+
+    it('keeps a sentence that could not be processed and retries it', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        parse.mockRejectedValueOnce(new Error('502'));
+        open();
+        await act(async () => speak('two litres of milk'));
+        expect(screen.getByText(/two litres of milk”/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    });
+
+    it('keeps changes that failed to save and warns before discarding', async () => {
+        parse.mockResolvedValue([{ item: 'Milk', action: 'set', value: 3, unit: 'L' }]);
+        save.mockResolvedValue([]);
+        open();
+        await act(async () => speak('three litres of milk'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Apply 1' }));
+        expect(await screen.findByText(/were not saved/)).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Discard 1' }));
+        expect(onClose).toHaveBeenCalled();
+    });
+});
