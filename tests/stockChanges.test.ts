@@ -4,12 +4,17 @@ import { StockChange } from '../utils/voiceStock';
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 import { stockUpdate } from '../services/stockChanges';
 
-const row = { id: '1', quantity_value: 400, quantity_unit: 'g', unit_cost: 0, min_stock_level: 500 };
+const row = { id: '1', quantity_value: 400, quantity_unit: 'g', unit_cost: 0, min_stock_level: 500, location: 'Fridge' };
 const change = (patch: Partial<StockChange>): StockChange => ({
-    key: '1', itemId: '1', name: 'pistachio', location: '', unit: 'g', current: 100, currentUnit: 'g', mode: 'set', amount: 1, said: '', ...patch,
+    key: '1', itemId: '1', name: 'pistachio', location: '', currentLocation: 'Fridge', category: '', unit: 'g', current: 100, currentUnit: 'g', mode: 'set', amount: 1, said: '', ...patch,
 });
 
 describe('stockUpdate', () => {
+    it('moves the item only to a place that was said', () => {
+        expect(stockUpdate(change({ amount: 2, location: 'Freezer' }), row)).toEqual({ quantity_value: 2, location: 'Freezer' });
+        expect(stockUpdate(change({ amount: 2, location: 'Fridge' }), row)).toEqual({ quantity_value: 2 });
+        expect(stockUpdate(change({ amount: 2 }), row)).toEqual({ quantity_value: 2 });
+    });
     it('adds to the latest stock, not the loaded one, and never goes below zero', () => {
         expect(stockUpdate(change({ mode: 'delta', amount: 100 }), row)).toEqual({ quantity_value: 500 });
         expect(stockUpdate(change({ mode: 'delta', amount: -900 }), row)).toEqual({ quantity_value: 0 });

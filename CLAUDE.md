@@ -55,6 +55,18 @@
   can't be; a priced item converts back to its own unit when possible, as the price is per unit).
   Only "two MORE boxes" of something in g leaves the total blank to type. Panel is full-screen on
   phones: newest card on top, big +/- and unit picker, mic + Apply at the bottom.
+- **Inventory header (2026-12-17):** only Voice + Add. Setup wizard and Manage (categories/locations)
+  buttons were removed at the user's request (code stays in `components/setup`, `MetaManagerModal`).
+  `businesses` has NO `custom_categories`/`custom_locations` columns, so places and categories are
+  the distinct values in use on the store's items (`inUse` in `pages/InventoryPage.tsx`), with
+  defaults (Fridge/Freezer/Pantry, Produce/Dairy/Meat/Pantry) for an empty store.
+- **Voice understands places (2026-12-17):** "six lemons in the freezer" -> AI returns the place words
+  as spoken (+ a category for new items); `knownName` in `utils/voiceStock.ts` maps them to the
+  store's spelling. Never let the AI pick the store's place: it turned an unknown "freezer" into
+  "Fridge". A spoken place moves an existing item; nothing said leaves it where it is.
+- **Shopping units follow inventory (2026-12-17, migration 021, applied to prod):** when an item's unit
+  changes, its pending linked shopping items switch unit (converted when possible, else 1 + "Was
+  500 g" in notes) via trigger `trg_inventory_unit_to_shopping`.
 - **+/- on inventory cards (2026-12-17):** `QuantityStepper` + `hooks/useQuantityEdit.ts`; taps show at
   once and are saved together 0.7s after the last one, as a difference on the latest stock; a typed
   number is saved when the field is left. Steps: g/ml 100, kg/L/lb 0.5, others 1
@@ -74,7 +86,7 @@
   store's inventory item with the same name (trimmed, case-insensitive; a name shared by several
   inventory items stays unlinked), so purchases restock inventory like other linked items. Skips
   items already pending by name or linked id, and repeats in the list (`utils/routineApply.ts`).
-  Setup (Inventory page) builds the item catalogue; routine lists are reusable shopping batches.
+  Routine lists are reusable shopping batches.
 - The Telegram bot (`mcp/kitchen-tools`) is not in use — don't change it for UI work.
 - **Telegram hidden (2026-11-27):** no Telegram/"Brain" UI anywhere — Store Ops has no Brain tab,
   Master/Staff dashboards don't render `features/brain` components. The code stays in `features/brain`.

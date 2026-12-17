@@ -7,14 +7,25 @@ import { InventoryView } from '../features/inventory/InventoryView';
 import { VoiceStockPanel } from '../features/inventory/VoiceStockPanel';
 import EditItemModal from '../components/EditItemModal';
 import WastageModal from '../components/WastageModal';
-import { InventorySetupWizard, DraftInventoryItem, MergeStrategy } from '../components/setup';
-import { MetaManagerModal } from '../components/modals/MetaManagerModal';
-import { InventoryItem, Business } from '../types';
+import { InventoryItem } from '../types';
 import { toISODate } from '../utils/dateUtils';
 import { recordWastage } from '../services/wastageService';
 
+const DEFAULT_CATEGORIES = ['Produce', 'Dairy', 'Meat', 'Pantry'];
+const DEFAULT_LOCATIONS = ['Fridge', 'Freezer', 'Pantry'];
+
+/** Distinct non-blank names (first spelling wins), sorted; `fallback` when there are none. */
+export function inUse(used: (string | undefined)[], saved: string[] = [], fallback: string[] = []): string[] {
+    const byKey = new Map<string, string>();
+    [...saved, ...used].forEach(v => {
+        const name = v?.trim();
+        if (name && !byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
+    });
+    return byKey.size ? [...byKey.values()].sort((a, b) => a.localeCompare(b)) : fallback;
+}
+
 export const InventoryPage = () => {
-    const { activeBusiness, isMasterView, refreshBusinesses, currentBusinessId } = useBusiness();
+    const { activeBusiness, isMasterView } = useBusiness();
     const inventoryCtx = useInventoryContext();
     const { user } = useAuthContext();
     // Delete and price changes are manager-only (DB enforces the same, migration 017).
@@ -31,25 +42,7 @@ export const InventoryPage = () => {
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
     const [wastageItem, setWastageItem] = useState<InventoryItem | null>(null);
-    const [isMetaManagerOpen, setIsMetaManagerOpen] = useState(false);
-    const [isSetupWizardOpen, setIsSetupWizardOpen] = useState(false);
     const [isVoiceOpen, setIsVoiceOpen] = useState(false);
-
-    // Meta Manager State
-    const [metaTab, setMetaTab] = useState<'categories' | 'locations' | 'containers'>('categories');
-    const [metaNewValue, setMetaNewValue] = useState('');
-
-    // 🆕 Auto-open Setup Wizard for newly created businesses
-    React.useEffect(() => {
-        if (activeBusiness?.id) {
-            const setupKey = `newBusinessSetupRequired_${activeBusiness.id}`;
-            if (localStorage.getItem(setupKey) === 'true') {
-                console.log('[InventoryPage] New business detected, opening Setup Wizard');
-                setIsSetupWizardOpen(true);
-                localStorage.removeItem(setupKey);
-            }
-        }
-    }, [activeBusiness?.id]);
 
     // Derived State
     const filteredInventory = React.useMemo(() => {
@@ -64,11 +57,22 @@ export const InventoryPage = () => {
         return items;
     }, [inventoryCtx.inventory, activeBusiness, inventorySearchQuery]);
 
-    const derivedCategories = React.useMemo(() => activeBusiness?.customCategories || [], [activeBusiness]);
-    const derivedLocations = React.useMemo(() => activeBusiness?.customLocations || [], [activeBusiness]);
+    // Places and categories in use at this store (stores have no saved lists); defaults until it has items.
+    const storeItems = React.useMemo(
+        () => inventoryCtx.inventory.filter(i => i.businessId === activeBusiness?.id),
+        [inventoryCtx.inventory, activeBusiness?.id],
+    );
+    const derivedCategories = React.useMemo(
+        () => inUse(storeItems.map(i => i.category), activeBusiness?.customCategories, DEFAULT_CATEGORIES),
+        [storeItems, activeBusiness?.customCategories],
+    );
+    const derivedLocations = React.useMemo(
+        () => inUse(storeItems.map(i => i.location), activeBusiness?.customLocations, DEFAULT_LOCATIONS),
+        [storeItems, activeBusiness?.customLocations],
+    );
 
     // Handlers
-    const handleSaveItem = async (item: InventoryItem, newCategory?: string, newLocation?: string) => {
+    const handleSaveItem = async (item: InventoryItem) => {
         if (!activeBusiness?.id) return;
 
         try {
@@ -111,20 +115,6 @@ export const InventoryPage = () => {
             setIsEditModalOpen(false);
             setEditingItem(null);
 
-            // Update Business Meta (Categories/Locations)
-            if ((newCategory || newLocation)) {
-                // Update Business via Supabase?
-                // Or call BusinessContext method? 
-                // BusinessContext exposes setBusinesses? No.
-                // We need to update existing business metadata.
-                const updates: any = {};
-                if (newCategory) updates.custom_categories = [...derivedCategories, newCategory];
-                if (newLocation) updates.custom_locations = [...derivedLocations, newLocation];
-
-                await supabase.from('businesses').update(updates).eq('id', activeBusiness.id);
-                refreshBusinesses(); // Refresh Context
-            }
-
         } catch (err: any) {
             console.error('Save item failed:', err);
             alert(err.message);
@@ -139,41 +129,6 @@ export const InventoryPage = () => {
         if (!success) alert('Delete failed');
     };
 
-    // Meta Handlers
-    const renameMetaItem = async (type: 'categories' | 'locations', oldVal: string, newVal: string) => {
-        if (!activeBusiness) return;
-        const field = type === 'categories' ? 'custom_categories' : 'custom_locations';
-        const currentList = type === 'categories' ? derivedCategories : derivedLocations;
-        const newList = currentList.map(item => item === oldVal ? newVal : item);
-
-        const { error } = await supabase.from('businesses').update({ [field]: newList }).eq('id', activeBusiness.id);
-        if (!error) refreshBusinesses();
-    };
-
-    const deleteMetaItem = async (type: 'categories' | 'locations', val: string) => {
-        if (!activeBusiness) return;
-        const field = type === 'categories' ? 'custom_categories' : 'custom_locations';
-        const currentList = type === 'categories' ? derivedCategories : derivedLocations;
-        const newList = currentList.filter(item => item !== val);
-
-        const { error } = await supabase.from('businesses').update({ [field]: newList }).eq('id', activeBusiness.id);
-        if (!error) refreshBusinesses();
-    };
-
-    const addMetaItem = async (type: 'categories' | 'locations', val: string) => {
-        if (!activeBusiness) return;
-        const field = type === 'categories' ? 'custom_categories' : 'custom_locations';
-        const currentList = type === 'categories' ? derivedCategories : derivedLocations;
-        const newList = [...currentList, val];
-
-        const { error } = await supabase.from('businesses').update({ [field]: newList }).eq('id', activeBusiness.id);
-        if (!error) {
-            setMetaNewValue('');
-            refreshBusinesses();
-        }
-    };
-
-
     return (
         <div className="h-full">
             <InventoryView
@@ -187,11 +142,6 @@ export const InventoryPage = () => {
                     setEditingItem(it);
                     setIsEditModalOpen(true);
                 }}
-                onOpenMetaManager={() => {
-                    setMetaTab('categories');
-                    setMetaNewValue('');
-                    setIsMetaManagerOpen(true);
-                }}
                 onAddItem={() => {
                     setEditingItem(null);
                     setIsEditModalOpen(true);
@@ -199,13 +149,13 @@ export const InventoryPage = () => {
                 onChangeQuantity={inventoryCtx.changeQuantity}
                 onOpenVoice={() => setIsVoiceOpen(true)}
                 onWastage={setWastageItem}
-                onOpenSetupWizard={() => setIsSetupWizardOpen(true)}
             />
 
             {isVoiceOpen && activeBusiness && (
                 <VoiceStockPanel
                     businessId={activeBusiness.id}
-                    inventory={inventoryCtx.inventory.filter(i => i.businessId === activeBusiness.id)}
+                    inventory={storeItems}
+                    places={{ locations: derivedLocations, categories: derivedCategories }}
                     onClose={() => setIsVoiceOpen(false)}
                     onSaved={() => loadInventory(activeBusiness.id)}
                 />
@@ -248,49 +198,6 @@ export const InventoryPage = () => {
                     }
                 }}
             />
-
-            <MetaManagerModal
-                isOpen={isMetaManagerOpen}
-                onClose={() => setIsMetaManagerOpen(false)}
-                metaTab={metaTab}
-                setMetaTab={setMetaTab}
-                metaNewValue={metaNewValue}
-                setMetaNewValue={setMetaNewValue}
-                categories={derivedCategories}
-                locations={derivedLocations}
-                businessId={activeBusiness?.id || ''}
-                onRename={renameMetaItem}
-                onDelete={deleteMetaItem}
-                onAdd={addMetaItem}
-            />
-
-            {isSetupWizardOpen && activeBusiness && (
-                <InventorySetupWizard
-                    businessId={activeBusiness.id}
-                    userId={user?.id || ''}
-                    existingCategories={derivedCategories}
-                    existingLocations={derivedLocations}
-                    existingItemCount={filteredInventory.length}
-                    onClose={() => setIsSetupWizardOpen(false)}
-                    onComplete={async (items: DraftInventoryItem[], strategy: MergeStrategy) => {
-                        // Re-implement simplified version calling inventoryCtx
-                        // For brevity, using simplified logic assuming Context handles checks or bulk add
-                        // But complex logic from App.tsx (lines 1103-1171) should be moved here or to a helper service.
-                        // IMPORTANT: To avoid huge duplication in this file response, I'll refer to helper or copy logic?
-                        // I'll copy logic but simplified.
-                        await inventoryCtx.addItemsWithDbCheck(items.map(d => ({
-                            ...d,
-                            businessId: activeBusiness.id,
-                            // ... map fields ...
-                            id: d.id, // temp id
-                            quantity: '0', quantityValue: 0, quantityUnit: d.quantityUnit || 'pcs', unitCost: d.unitCost || 0,
-                            category: d.category || '', location: d.location || '', minStockLevel: d.minStockLevel,
-                            supplier: d.supplier || '', notes: d.notes || '', expiryDate: '', addedDate: new Date().toISOString().split('T')[0]
-                        }) as any), activeBusiness.id); // Type cast for now
-                        setIsSetupWizardOpen(false);
-                    }}
-                />
-            )}
         </div>
     );
 };

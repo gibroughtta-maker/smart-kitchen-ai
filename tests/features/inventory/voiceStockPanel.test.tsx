@@ -22,32 +22,35 @@ import { VoiceStockPanel } from '../../../features/inventory/VoiceStockPanel';
 const inventory = [{ id: 'm', businessId: 'b', name: 'Milk', quantity: '5 L', quantityValue: 5, quantityUnit: 'L', category: '', location: 'Fridge', expiryDate: '', addedDate: '' }];
 const onClose = vi.fn();
 const onSaved = vi.fn().mockResolvedValue(undefined);
-const open = () => render(<VoiceStockPanel businessId="b" inventory={inventory} onClose={onClose} onSaved={onSaved} />);
+const places = { locations: ['Fridge', 'Freezer'], categories: ['Produce'] };
+const open = () => render(<VoiceStockPanel businessId="b" inventory={inventory} places={places} onClose={onClose} onSaved={onSaved} />);
 
 describe('VoiceStockPanel', () => {
     beforeEach(() => { vi.clearAllMocks(); });
 
     it('turns speech into changes and saves them with one tap', async () => {
-        parse.mockResolvedValue([{ item: 'Milk', action: 'set', value: 3, unit: 'L' }, { item: 'lemon', action: 'add', value: 6, unit: '' }]);
+        parse.mockResolvedValue([{ item: 'Milk', action: 'set', value: 3, unit: 'L', location: '', category: '' }, { item: 'lemon', action: 'add', value: 6, unit: '', location: 'freezer', category: '' }]);
         save.mockResolvedValue([{ key: 'm', quantity: 4 }, { key: 'new:lemon', quantity: 6 }]);
         open();
         expect(start).toHaveBeenCalled();
         await act(async () => speak('three litres of milk and six lemons'));
-        expect(parse).toHaveBeenCalledWith('three litres of milk and six lemons', ['Milk']);
+        expect(parse).toHaveBeenCalledWith('three litres of milk and six lemons', ['Milk'], places);
         expect((await screen.findByLabelText<HTMLInputElement>('Milk quantity')).value).toBe('3');
         expect(screen.getByText('New item')).toBeTruthy();
 
         fireEvent.click(screen.getByLabelText('More Milk'));
         fireEvent.click(screen.getByLabelText('More Milk'));
         fireEvent.change(screen.getByLabelText('lemon unit'), { target: { value: 'bag' } });
+        expect(screen.getByLabelText<HTMLSelectElement>('lemon place').value).toBe('Freezer');
+        fireEvent.change(screen.getByLabelText('lemon category'), { target: { value: 'Produce' } });
         fireEvent.click(screen.getByRole('button', { name: 'Apply 2' }));
         await waitFor(() => expect(onClose).toHaveBeenCalled());
-        expect(save.mock.calls[0][0]).toEqual(expect.arrayContaining([expect.objectContaining({ itemId: 'm', mode: 'set', amount: 4 }), expect.objectContaining({ name: 'lemon', unit: 'bag', amount: 6 })]));
+        expect(save.mock.calls[0][0]).toEqual(expect.arrayContaining([expect.objectContaining({ itemId: 'm', mode: 'set', amount: 4 }), expect.objectContaining({ name: 'lemon', unit: 'bag', amount: 6, location: 'Freezer', category: 'Produce' })]));
         expect(onSaved).toHaveBeenCalled();
     });
 
     it('leaves an unknown total empty when its unit is changed', async () => {
-        parse.mockResolvedValue([{ item: 'Milk', action: 'add', value: 2, unit: 'box' }]);
+        parse.mockResolvedValue([{ item: 'Milk', action: 'add', value: 2, unit: 'box', location: '', category: '' }]);
         open();
         await act(async () => speak('two more boxes of milk'));
         fireEvent.change(await screen.findByLabelText('Milk unit'), { target: { value: 'ml' } });
@@ -61,7 +64,7 @@ describe('VoiceStockPanel', () => {
         await act(async () => speak('milk'));
         expect(parse).not.toHaveBeenCalled();
         await act(async () => speak('three litres'));
-        expect(parse).toHaveBeenCalledWith('milk. three litres', ['Milk']);
+        expect(parse).toHaveBeenCalledWith('milk. three litres', ['Milk'], places);
     });
 
     it('keeps a sentence that could not be processed and retries it', async () => {
@@ -74,7 +77,7 @@ describe('VoiceStockPanel', () => {
     });
 
     it('keeps changes that failed to save and warns before discarding', async () => {
-        parse.mockResolvedValue([{ item: 'Milk', action: 'set', value: 3, unit: 'L' }]);
+        parse.mockResolvedValue([{ item: 'Milk', action: 'set', value: 3, unit: 'L', location: '', category: '' }]);
         save.mockResolvedValue([]);
         open();
         await act(async () => speak('three litres of milk'));

@@ -170,7 +170,9 @@ export function InventoryProvider({ children }: InventoryProviderProps) {
         const unit = item.quantityUnit || 'pcs';
         try {
             const [saved] = await saveStockChanges([{
-                key: item.id, itemId: item.id, name: item.name, location: item.location, said: '',
+                key: item.id, itemId: item.id, name: item.name, said: '',
+                // '' = leave the place alone.
+                location: '', currentLocation: item.location, category: item.category,
                 unit, current: item.quantityValue ?? 0, currentUnit: unit, ...edit,
             }], item.businessId);
             if (!saved) return false;

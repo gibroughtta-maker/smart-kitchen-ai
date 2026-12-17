@@ -8,7 +8,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
-import { Store, Edit, Mic, Plus, Search, X, Package, Filter, MapPin } from 'lucide-react';
+import { Store, Mic, Plus, Search, X, Package, Filter, MapPin } from 'lucide-react';
 import InventoryCard from '../../components/InventoryCard';
 import { EditableTitle } from '../../components/EditableTitle';
 import { QuantityEdit } from '../../hooks/useQuantityEdit';
@@ -23,12 +23,10 @@ interface InventoryViewProps {
     /** Omitted for Staff (managers only). */
     onDeleteInventoryItem?: (id: string) => void;
     onEditInventoryItem: (item: InventoryItem) => void;
-    onOpenMetaManager: () => void;
     onChangeQuantity: (item: InventoryItem, edit: QuantityEdit) => Promise<boolean>;
     onAddItem: () => void;
     onOpenVoice: () => void;
     onWastage?: (item: InventoryItem) => void;
-    onOpenSetupWizard?: () => void;
 }
 
 export function InventoryView({
@@ -39,12 +37,10 @@ export function InventoryView({
     filteredInventory,
     onDeleteInventoryItem,
     onEditInventoryItem,
-    onOpenMetaManager,
     onChangeQuantity,
     onAddItem,
     onOpenVoice,
     onWastage,
-    onOpenSetupWizard,
 }: InventoryViewProps) {
     // Filter states
     const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -109,37 +105,21 @@ export function InventoryView({
                     </h2>
                     <p className="text-[#787774] mt-2 md:mt-3 text-sm md:text-lg">Manage stock for {activeBusiness?.name}</p>
                 </div>
-                <div className="grid grid-cols-4 md:flex md:space-x-3 gap-2 md:gap-0">
-                    {onOpenSetupWizard && (
-                        <button
-                            onClick={onOpenSetupWizard}
-                            className="flex items-center justify-center px-3 md:px-6 py-2 md:py-3 bg-[#37352f] text-white rounded-lg shadow-sm text-xs md:text-sm font-semibold hover:bg-[#1f1e1b] transition-colors"
-                        >
-                            <Package className="w-4 md:w-5 h-4 md:h-5 md:mr-2" />
-                            <span className="hidden md:inline">Setup</span>
-                        </button>
-                    )}
-                    <button
-                        onClick={onOpenMetaManager}
-                        className="flex items-center justify-center px-3 md:px-6 py-2 md:py-3 bg-white text-[#37352f] border border-[#e9e9e7] rounded-lg shadow-sm text-xs md:text-sm font-semibold hover:bg-[#f7f6f3] transition-colors"
-                    >
-                        <Edit className="w-4 md:w-5 h-4 md:h-5 md:mr-2" />
-                        <span className="hidden md:inline">Manage</span>
-                    </button>
+                <div className="grid grid-cols-2 md:flex md:space-x-3 gap-2 md:gap-0">
                     <button
                         onClick={onOpenVoice}
                         aria-label="Voice"
                         className="flex items-center justify-center px-3 md:px-6 py-2 md:py-3 bg-white text-[#37352f] border border-[#e9e9e7] rounded-lg shadow-sm text-xs md:text-sm font-semibold hover:bg-[#f7f6f3] transition-colors"
                     >
                         <Mic className="w-4 md:w-5 h-4 md:h-5 md:mr-2" />
-                        <span className="hidden md:inline">Voice</span>
+                        <span className="ml-2 md:ml-0">Voice</span>
                     </button>
                     <button
                         onClick={onAddItem}
                         className="flex items-center justify-center px-3 md:px-6 py-2 md:py-3 bg-[#27ae60] text-white rounded-lg shadow-sm text-xs md:text-sm font-semibold hover:bg-[#229954] transition-colors"
                     >
                         <Plus className="w-4 md:w-5 h-4 md:h-5 md:mr-2" />
-                        <span className="hidden md:inline">Add</span>
+                        <span className="ml-2 md:ml-0">Add</span>
                     </button>
                 </div>
             </header>

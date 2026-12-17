@@ -6,7 +6,7 @@ import {
   sanitizeKnownItems,
   validateInvoiceScanResult,
 } from './invoiceVision';
-import { buildStockSpeechPrompt, parseSpokenUpdates, SPOKEN_UPDATES_SCHEMA, SpokenUpdate } from '../utils/voiceStock';
+import { buildStockSpeechPrompt, parseSpokenUpdates, SPOKEN_UPDATES_SCHEMA, SpokenUpdate, StorePlaces } from '../utils/voiceStock';
 
 const INVOICE_ITEM_SCHEMA = {
   type: "OBJECT",
@@ -258,9 +258,9 @@ export const transcribeSpeech = async (audioBase64: string): Promise<string> => 
 };
 
 /** Extracts stock updates from dictated speech. One retry, because NIM occasionally answers 502. */
-export const parseStockSpeech = async (speech: string, itemNames: string[]): Promise<SpokenUpdate[]> => {
+export const parseStockSpeech = async (speech: string, itemNames: string[], places: StorePlaces): Promise<SpokenUpdate[]> => {
   const attempt = async () => parseSpokenUpdates(await callGeminiApi({
-    prompt: buildStockSpeechPrompt(speech, itemNames),
+    prompt: buildStockSpeechPrompt(speech, itemNames, places),
     config: { temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json', responseSchema: SPOKEN_UPDATES_SCHEMA },
   }));
   return attempt().catch(attempt);

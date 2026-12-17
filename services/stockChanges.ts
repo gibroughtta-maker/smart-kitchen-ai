@@ -8,10 +8,18 @@ interface StockRow {
     quantity_unit: string | null;
     unit_cost: number | null;
     min_stock_level: number | null;
+    location: string | null;
 }
 
 /** The columns to write for one existing item, or null when the total can't be worked out. */
 export function stockUpdate(change: StockChange, row: StockRow) {
+    const update = quantityUpdate(change, row);
+    // A place that was said (or picked) moves the item; nothing said keeps it where it is.
+    const moved = change.location.trim() && change.location.trim() !== (row.location ?? '').trim();
+    return update && moved ? { ...update, location: change.location.trim() } : update;
+}
+
+function quantityUpdate(change: StockChange, row: StockRow) {
     const rowUnit = row.quantity_unit || 'pcs';
     // "+2" must build on today's stock, not on what was loaded when the page opened.
     const current = convertQuantity(Number(row.quantity_value), rowUnit, change.unit);
@@ -32,14 +40,14 @@ export function stockUpdate(change: StockChange, row: StockRow) {
 }
 
 /**
- * Saves reviewed stock changes: quantity and unit only, never name or price.
+ * Saves reviewed stock changes: quantity, unit and place only, never name or price.
  * Returns what was saved, so failed changes can stay on screen.
  */
 export async function saveStockChanges(changes: StockChange[], businessId: string): Promise<{ key: string; quantity: number }[]> {
     const ids = changes.flatMap(c => (c.itemId ? [c.itemId] : []));
     const { data: rows, error } = await supabase
         .from('inventory_items')
-        .select('id, quantity_value, quantity_unit, unit_cost, min_stock_level')
+        .select('id, quantity_value, quantity_unit, unit_cost, min_stock_level, location')
         .eq('business_id', businessId)
         .in('id', ids);
     if (error) throw error;
@@ -57,6 +65,8 @@ export async function saveStockChanges(changes: StockChange[], businessId: strin
                     canonical_name: change.name,
                     quantity_value: quantity,
                     quantity_unit: change.unit,
+                    location: change.location.trim() || null,
+                    category: change.category.trim() || null,
                     unit_cost: 0,
                     added_date: new Date().toISOString().split('T')[0],
                 });

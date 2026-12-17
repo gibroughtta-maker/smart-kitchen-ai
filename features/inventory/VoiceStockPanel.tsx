@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Mic, Square, X } from 'lucide-react';
+import { Loader2, MapPin, Mic, Square, Tag, X } from 'lucide-react';
 import QuantityStepper from '../../components/QuantityStepper';
 import { InventoryItem } from '../../types';
 import { useDictation } from '../../hooks/useDictation';
 import { parseStockSpeech } from '../../services/geminiService';
 import { saveStockChanges } from '../../services/stockChanges';
 import { convertQuantity, STOCK_UNITS } from '../../utils/stockUnits';
-import { mentionsQuantity, mergeUpdates, resultQuantity, StockChange } from '../../utils/voiceStock';
+import { mentionsQuantity, mergeUpdates, resultQuantity, StockChange, StorePlaces } from '../../utils/voiceStock';
 
 /** Keeps this to 20 of the 40 `/api/ai` requests a minute a user gets (recording needs the rest); sentences spoken faster than this are sent together. */
 const MIN_REQUEST_GAP_MS = 3000;
@@ -15,12 +15,14 @@ interface VoiceStockPanelProps {
     businessId: string;
     /** Every item of the store (not the searched/filtered list). */
     inventory: InventoryItem[];
+    /** The store's places and categories, for "in the freezer" and for new items. */
+    places: StorePlaces;
     onClose: () => void;
     onSaved: () => Promise<void>;
 }
 
 /** Talk through the shelves: speech becomes a list of stock changes, saved together with one tap. */
-export function VoiceStockPanel({ businessId, inventory, onClose, onSaved }: VoiceStockPanelProps) {
+export function VoiceStockPanel({ businessId, inventory, places, onClose, onSaved }: VoiceStockPanelProps) {
     const [changes, setChanges] = useState<StockChange[]>([]);
     const [lastHeard, setLastHeard] = useState('');
     const [processing, setProcessing] = useState(false);
@@ -39,7 +41,9 @@ export function VoiceStockPanel({ businessId, inventory, onClose, onSaved }: Voi
     const mounted = useRef(true);
     const inventoryRef = useRef(inventory);
     const listRef = useRef<HTMLUListElement>(null);
+    const placesRef = useRef(places);
     useEffect(() => { inventoryRef.current = inventory; }, [inventory]);
+    useEffect(() => { placesRef.current = places; }, [places]);
     useEffect(() => {
         mounted.current = true;
         return () => { mounted.current = false; };
@@ -66,9 +70,9 @@ export function VoiceStockPanel({ businessId, inventory, onClose, onSaved }: Voi
                 lastRequest.current = Date.now();
                 try {
                     const speech = [carry.current, ...batch].filter(Boolean).join('. ');
-                    const updates = await parseStockSpeech(speech, inventoryRef.current.map(i => i.name));
+                    const updates = await parseStockSpeech(speech, inventoryRef.current.map(i => i.name), placesRef.current);
                     carry.current = updates.length ? '' : batch[batch.length - 1];
-                    setChanges(list => mergeUpdates(list, updates, inventoryRef.current));
+                    setChanges(list => mergeUpdates(list, updates, inventoryRef.current, placesRef.current));
                     if (updates.length) listRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
                 } catch (err) {
                     console.error('Could not read stock speech:', err);
@@ -179,6 +183,36 @@ export function VoiceStockPanel({ businessId, inventory, onClose, onSaved }: Voi
                                 >
                                     <X className="w-5 h-5" />
                                 </button>
+                            </div>
+                            <div className="flex gap-2 mb-2">
+                                <label className={`flex-1 min-w-0 h-11 flex items-center gap-1.5 px-2 rounded-lg border ${change.location !== change.currentLocation && change.itemId ? 'border-[#27ae60] bg-[#eef8f1]' : 'border-[#e9e9e7]'}`}>
+                                    <MapPin className="w-4 h-4 flex-shrink-0 text-[#787774]" />
+                                    <select
+                                        aria-label={`${change.name} place`}
+                                        value={change.location}
+                                        onChange={e => edit(change.key, () => ({ location: e.target.value }))}
+                                        disabled={saving}
+                                        className="min-w-0 flex-1 h-full bg-transparent text-base text-[#37352f] focus:outline-none"
+                                    >
+                                        {!change.location && <option value="">No place</option>}
+                                        {[...new Set([change.location, change.currentLocation, ...places.locations].filter(Boolean))].map(l => <option key={l} value={l}>{l}</option>)}
+                                    </select>
+                                </label>
+                                {!change.itemId && (
+                                    <label className="flex-1 min-w-0 h-11 flex items-center gap-1.5 px-2 rounded-lg border border-[#e9e9e7]">
+                                        <Tag className="w-4 h-4 flex-shrink-0 text-[#787774]" />
+                                        <select
+                                            aria-label={`${change.name} category`}
+                                            value={change.category}
+                                            onChange={e => edit(change.key, () => ({ category: e.target.value }))}
+                                            disabled={saving}
+                                            className="min-w-0 flex-1 h-full bg-transparent text-base text-[#37352f] focus:outline-none"
+                                        >
+                                            {!change.category && <option value="">No category</option>}
+                                            {[...new Set([change.category, ...places.categories].filter(Boolean))].map(c => <option key={c} value={c}>{c}</option>)}
+                                        </select>
+                                    </label>
+                                )}
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="flex-1 min-w-0">

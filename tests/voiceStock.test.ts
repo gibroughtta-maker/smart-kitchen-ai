@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InventoryItem } from '../types';
 import {
-    mentionsQuantity, mergeUpdates, parseSpokenUpdates, resultQuantity, SpokenUpdate,
+    buildStockSpeechPrompt, knownName, mentionsQuantity, mergeUpdates, parseSpokenUpdates, resultQuantity, SpokenUpdate,
 } from '../utils/voiceStock';
 import { convertQuantity, normalizeUnit, quantityStep } from '../utils/stockUnits';
 
@@ -9,8 +9,10 @@ const item = (id: string, name: string, quantityValue: number, quantityUnit: str
     id, name, quantityValue, quantityUnit, businessId: 'b', quantity: '', category: '', location: 'Fridge', expiryDate: '', addedDate: '',
 });
 const inventory = [item('1', 'pistachio', 400, 'g'), item('2', 'Mayo', 10, 'L'), item('3', 'Tomatoes', 6, 'pcs')];
-const say = (name: string, action: SpokenUpdate['action'], value: number, unit = ''): SpokenUpdate => ({ item: name, action, value, unit });
-const merge = (...updates: SpokenUpdate[]) => mergeUpdates([], updates, inventory);
+const say = (name: string, action: SpokenUpdate['action'], value: number, unit = '', location = '', category = ''): SpokenUpdate =>
+    ({ item: name, action, value, unit, location, category });
+const places = { locations: ['Fridge', 'Freezer', 'Dry store'], categories: ['Produce', 'Dairy'] };
+const merge = (...updates: SpokenUpdate[]) => mergeUpdates([], updates, inventory, places);
 
 describe('units', () => {
     it('normalises spoken units', () => {
@@ -73,14 +75,43 @@ describe('mergeUpdates', () => {
     });
 });
 
+describe('places', () => {
+    it("uses the store's spelling of a spoken place, or tidies a new one", () => {
+        expect(knownName('the freezer', places.locations)).toBe('Freezer');
+        expect(knownName('dry stores', places.locations)).toBe('Dry store');
+        expect(knownName('top shelf', places.locations)).toBe('Top shelf');
+        expect(knownName('', places.locations)).toBe('');
+        expect(knownName('in the walk in', ['Walk-in'])).toBe('Walk-in');
+        expect(knownName('freezer', ['Fridge'])).toBe('Freezer');
+    });
+    it('puts new items where they were said to go, with a category', () => {
+        expect(merge(say('lemon', 'add', 6, '', 'the fridge', 'produce'))[0]).toMatchObject({ itemId: null, location: 'Fridge', category: 'Produce' });
+        expect(merge(say('lemon', 'add', 6))[0]).toMatchObject({ location: '', category: '' });
+    });
+    it('moves an existing item only when a place is said, and remembers it', () => {
+        expect(merge(say('Mayo', 'set', 3))[0]).toMatchObject({ location: 'Fridge', currentLocation: 'Fridge' });
+        expect(merge(say('Mayo', 'set', 3, 'L', 'freezer'))[0]).toMatchObject({ location: 'Freezer', currentLocation: 'Fridge' });
+        expect(merge(say('Mayo', 'set', 3, 'L', 'freezer'), say('Mayo', 'add', 1))[0]).toMatchObject({ location: 'Freezer', amount: 4 });
+        expect(merge(say('Mayo', 'set', 3), say('Mayo', 'add', 1, '', 'dry store'))[0]).toMatchObject({ location: 'Dry store', amount: 4 });
+    });
+    it('gives the AI the places and categories', () => {
+        const prompt = buildStockSpeechPrompt('x', ['Mayo'], places);
+        expect(prompt).toContain('PLACES IN THIS KITCHEN: Fridge, Freezer, Dry store');
+        expect(prompt).toContain('CATEGORIES: Produce, Dairy');
+    });
+});
+
 describe('AI answer', () => {
     it('prefers the matched inventory name and drops invalid entries', () => {
         expect(parseSpokenUpdates(JSON.stringify([
-            { said: 'mayonnaise', match: 'Mayo', action: 'set', value: 3, unit: 'L' },
-            { said: 'lemon', match: '', action: 'add', value: 6, unit: 'none' },
+            { said: 'mayonnaise', match: 'Mayo', action: 'set', value: 3, unit: 'L', location: 'none', category: 'none' },
+            { said: 'lemon', match: '', action: 'add', value: 6, unit: 'none', location: 'Fridge', category: 'Produce' },
             { said: 'x', match: '', action: 'delete', value: 1, unit: '' },
             { said: 'y', match: '', action: 'set', value: -1, unit: '' },
-        ]))).toEqual([{ item: 'Mayo', action: 'set', value: 3, unit: 'L' }, { item: 'lemon', action: 'add', value: 6, unit: '' }]);
+        ]))).toEqual([
+            { item: 'Mayo', action: 'set', value: 3, unit: 'L', location: '', category: '' },
+            { item: 'lemon', action: 'add', value: 6, unit: '', location: 'Fridge', category: 'Produce' },
+        ]);
     });
     it('accepts a single object and rejects non-JSON', () => {
         expect(parseSpokenUpdates('{"said":"egg","match":"","action":"set","value":2,"unit":"box"}')).toHaveLength(1);
