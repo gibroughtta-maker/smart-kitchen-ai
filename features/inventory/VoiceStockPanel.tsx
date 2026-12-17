@@ -6,7 +6,7 @@ import { parseStockSpeech } from '../../services/geminiService';
 import { saveStockChanges } from '../../services/stockChanges';
 import { mentionsQuantity, mergeUpdates, resultQuantity, StockChange } from '../../utils/voiceStock';
 
-/** `/api/ai` allows 20 requests a minute per user; sentences spoken faster than this are sent together. */
+/** Keeps this to 20 of the 40 `/api/ai` requests a minute a user gets (recording needs the rest); sentences spoken faster than this are sent together. */
 const MIN_REQUEST_GAP_MS = 3000;
 
 interface VoiceStockPanelProps {
@@ -128,7 +128,7 @@ export function VoiceStockPanel({ businessId, inventory, onClose, onSaved }: Voi
     };
 
     const message = !supported
-        ? 'Voice needs Chrome, Edge or Safari.'
+        ? 'This browser cannot use the microphone.'
         : error ?? (saveError ? 'Some changes were not saved. Try again.' : null);
 
     return (

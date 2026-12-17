@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    buildNimPayload, DEFAULT_NIM_MODEL, extractText, parseAiRequest, pickNimModel, toJsonSchema,
+    buildNimPayload, DEFAULT_NIM_MODEL, extractText, MAX_AUDIO_BASE64_CHARS, NIM_AUDIO_MODEL, parseAiRequest, pickNimModel, toJsonSchema,
 } from '../api/ai';
 
 describe('AI proxy (NVIDIA NIM)', () => {
@@ -21,6 +21,21 @@ describe('AI proxy (NVIDIA NIM)', () => {
         expect(content[0]).toEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,aGVsbG8=' } });
         expect(content[1]).toMatchObject({ type: 'text' });
         expect(JSON.stringify(content[1])).toContain('{\\"type\\":\\"array\\",\\"items\\":{\\"type\\":\\"object\\"}}');
+    });
+
+    it('sends WAV clips to the audio model with reasoning off, and rejects other audio', () => {
+        const parsed = parseAiRequest({ prompt: 'Transcribe', audioBase64: 'UklGRabc' });
+        if (typeof parsed === 'string') throw new Error(parsed);
+        expect(pickNimModel(parsed, { NVIDIA_MODEL: 'x' })).toBe(NIM_AUDIO_MODEL);
+        const payload = buildNimPayload(parsed, NIM_AUDIO_MODEL);
+        expect(payload).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
+        expect(payload.messages[0].content).toEqual([
+            { type: 'input_audio', input_audio: { data: 'UklGRabc', format: 'wav' } },
+            { type: 'text', text: 'Transcribe' },
+        ]);
+        expect(parseAiRequest({ prompt: 'x', audioBase64: 'SUQz' })).toMatch(/WAV/);
+        expect(parseAiRequest({ prompt: 'x', audioBase64: 5 })).toMatch(/WAV/);
+        expect(parseAiRequest({ prompt: 'x', audioBase64: 'UklGR'.padEnd(MAX_AUDIO_BASE64_CHARS + 1, 'A') })).toMatch(/too long/);
     });
 
     it('sends plain-text prompts as a string and asks for no JSON', () => {

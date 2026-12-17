@@ -15,6 +15,13 @@ export const NIM_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
  * super-vl-120b took ~45s and lightning-30b ~12s (text only) for the same recipe prompt.
  */
 export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
+/**
+ * Speech to text (English). The only audio model open to this key; 0.5-1s per sentence with reasoning off,
+ * and it answers with empty content when nobody speaks (2026-12-17). Its Chinese is unusable.
+ */
+export const NIM_AUDIO_MODEL = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
+/** ~45s of 16 kHz mono WAV. */
+export const MAX_AUDIO_BASE64_CHARS = 2_000_000;
 export const MAX_IMAGES = 4;
 /** Upper bound on answer length a client can request (cost control). */
 export const MAX_OUTPUT_TOKENS = 8192;
@@ -23,7 +30,7 @@ export const MAX_PROMPT_CHARS = 50_000;
 
 /** `NVIDIA_MODEL` overrides everything; `NVIDIA_TEXT_MODEL` overrides it for text-only requests. */
 export const pickNimModel = (req: AiRequest, env: Record<string, string | undefined>): string =>
-    (req.images.length ? undefined : env.NVIDIA_TEXT_MODEL) || env.NVIDIA_MODEL || DEFAULT_NIM_MODEL;
+    req.audio ? NIM_AUDIO_MODEL : (req.images.length ? undefined : env.NVIDIA_TEXT_MODEL) || env.NVIDIA_MODEL || DEFAULT_NIM_MODEL;
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -32,6 +39,8 @@ export interface AiImage { base64: string; mimeType: string }
 export interface AiRequest {
     prompt: string;
     images: AiImage[];
+    /** Base64 WAV clip to listen to. */
+    audio?: string;
     temperature: number;
     topP: number;
     maxTokens: number;
@@ -75,6 +84,9 @@ export function parseAiRequest(body: unknown): AiRequest | string {
         if (typeof parsed === 'string') return parsed;
         images.push(parsed);
     }
+    const audio = typeof body.audioBase64 === 'string' ? body.audioBase64 : undefined;
+    if (body.audioBase64 !== undefined && !audio?.startsWith('UklGR')) return 'Audio must be a WAV clip'; // "RIFF"
+    if (audio && audio.length > MAX_AUDIO_BASE64_CHARS) return 'Audio clip is too long';
     if (!prompt && images.length === 0) return 'Prompt is required';
 
     const config = isRecord(body.config) ? body.config : {};
@@ -84,6 +96,7 @@ export function parseAiRequest(body: unknown): AiRequest | string {
     return {
         prompt,
         images,
+        audio,
         temperature: num(config.temperature, 0.2),
         topP: num(config.topP, 0.95),
         maxTokens: Math.min(num(config.maxOutputTokens, 4096), MAX_OUTPUT_TOKENS),
@@ -109,7 +122,9 @@ export function buildNimPayload(req: AiRequest, model: string) {
             : '\n\nRespond with JSON only, no markdown.'
         : '';
     const text = { type: 'text' as const, text: req.prompt + instructions };
-    const content = req.images.length
+    const content = req.audio
+        ? [{ type: 'input_audio' as const, input_audio: { data: req.audio, format: 'wav' } }, text]
+        : req.images.length
         ? [
             ...req.images.map(img => ({
                 type: 'image_url' as const,
@@ -126,6 +141,7 @@ export function buildNimPayload(req: AiRequest, model: string) {
         top_p: req.topP,
         max_tokens: req.maxTokens,
         stream: false,
+        ...(req.audio ? { chat_template_kwargs: { enable_thinking: false } } : {}),
     };
 }
 
@@ -184,7 +200,8 @@ const getAllowedOrigin = (origin: string | undefined): string | null => {
 // Simple in-memory rate limiting (per serverless instance)
 const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const RATE_LIMIT_MAX_REQUESTS = 20;
+/** Voice stock updates on phones without speech recognition use two requests per sentence. */
+const RATE_LIMIT_MAX_REQUESTS = 40;
 
 const checkRateLimit = (userId: string): { allowed: boolean; remaining: number } => {
     const now = Date.now();

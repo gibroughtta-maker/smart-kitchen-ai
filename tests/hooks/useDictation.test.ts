@@ -1,5 +1,15 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const transcribe = vi.fn();
+const openRecorder = vi.fn();
+let recordable = true;
+vi.mock('../../services/geminiService', () => ({ transcribeSpeech: (clip: string) => transcribe(clip) }));
+vi.mock('../../services/speechRecorder', () => ({
+    canRecord: () => recordable,
+    openRecorder: (handlers: unknown) => openRecorder(handlers),
+}));
+
 import { useDictation } from '../../hooks/useDictation';
 
 class FakeRecognition {
@@ -16,7 +26,15 @@ class FakeRecognition {
 }
 
 describe('useDictation', () => {
-    beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('webkitSpeechRecognition', FakeRecognition); });
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.clearAllMocks();
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        recordable = true;
+        openRecorder.mockResolvedValue({ stop: vi.fn(), cancel: vi.fn() });
+        vi.stubGlobal('webkitSpeechRecognition', FakeRecognition);
+    });
     afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
     const setup = () => {
@@ -55,15 +73,48 @@ describe('useDictation', () => {
         expect(result.current.listening).toBe(false);
     });
 
-    it('stops with a message when the microphone is blocked or keeps failing', () => {
-        const blocked = setup();
-        act(() => { blocked.mic.onerror?.({ error: 'not-allowed' }); blocked.mic.onend?.(); });
-        expect(blocked.result.current).toMatchObject({ listening: false, error: expect.stringContaining('blocked') });
-        expect(blocked.mic.start).toHaveBeenCalledTimes(1);
+    it('switches to recording when the browser recognition fails', async () => {
+        const { result, mic } = setup();
+        await act(async () => { mic.onerror?.({ error: 'service-not-allowed' }); mic.onend?.(); });
+        expect(openRecorder).toHaveBeenCalledTimes(1);
+        expect(mic.start).toHaveBeenCalledTimes(1);
+        expect(result.current).toMatchObject({ listening: true, error: null });
 
         const failing = setup();
-        act(() => { for (let i = 0; i < 5; i++) failing.mic.onend?.(); });
-        expect(failing.result.current.listening).toBe(false);
+        await act(async () => { for (let i = 0; i < 5; i++) failing.mic.onend?.(); });
+        expect(openRecorder).toHaveBeenCalledTimes(2);
         expect(failing.mic.start).toHaveBeenCalledTimes(5);
+    });
+
+    describe('without browser speech recognition (Chrome on iPhone, Firefox)', () => {
+        beforeEach(() => { vi.stubGlobal('webkitSpeechRecognition', undefined); });
+        const record = async () => {
+            const onSentence = vi.fn();
+            const view = renderHook(() => useDictation(onSentence));
+            await act(async () => view.result.current.start());
+            return { ...view, onSentence, handlers: openRecorder.mock.calls[0][0] };
+        };
+
+        it('transcribes recorded phrases in order, retrying a failed one', async () => {
+            const { result, onSentence, handlers } = await record();
+            transcribe.mockRejectedValueOnce(new Error('502')).mockResolvedValueOnce('two eggs').mockResolvedValueOnce('');
+            await act(async () => { handlers.onClip('A'); handlers.onClip('B'); });
+            expect(result.current.interim).not.toBe('');
+            await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+            expect(transcribe.mock.calls.map(c => c[0])).toEqual(['A', 'A', 'B']);
+            expect(onSentence).toHaveBeenCalledExactlyOnceWith('two eggs');
+            expect(result.current).toMatchObject({ supported: true, interim: '', error: null });
+        });
+
+        it('explains a blocked microphone', async () => {
+            openRecorder.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+            const { result } = await record();
+            expect(result.current).toMatchObject({ listening: false, error: expect.stringContaining('blocked') });
+        });
+
+        it('is unsupported only when recording is impossible too', () => {
+            recordable = false;
+            expect(renderHook(() => useDictation(vi.fn())).result.current.supported).toBe(false);
+        });
     });
 });

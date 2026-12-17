@@ -43,7 +43,11 @@
   duplicates are skipped by id and by name. Inventory page reloads on open.
 - **Voice stock update (2026-12-17):** Inventory page mic button -> `VoiceStockPanel`. Staff speak
   **English** (en-GB). Browser Web Speech does live dictation (`hooks/useDictation.ts`: auto-restart,
-  screen wake lock; Android = one phrase per session), `/api/ai` only extracts updates, and
+  screen wake lock; Android = one phrase per session). **The store's phones are Chrome on iPhone and
+  Firefox on Android, which have no Web Speech**, so when it is missing or errors the hook records
+  instead (`services/speechRecorder.ts`: noise-relative phrase cutting -> 16 kHz WAV -> `/api/ai`
+  `audioBase64` -> nemotron-3-nano-omni with thinking off, ~1s, robust to fan noise, no live words).
+  Never tell users to switch browser. `/api/ai` only extracts updates, and
   `utils/voiceStock.ts` does matching, unit conversion and arithmetic. Nothing is written until
   "Apply" (`services/stockChanges.ts`, quantities only; never deletes or changes prices). Unknown
   items are added as New; a unit that can't convert (box -> g) leaves the quantity blank to type.
@@ -74,8 +78,8 @@
   payloads (`services/geminiService.ts`); `api/ai.ts` converts them. JSON is requested via the prompt
   (schema appended); fences/`<think>` are stripped. Local dev: `local-ai-api` plugin in
   `vite.config.ts` serves `/api/ai` from `.env.local`. Vercel has Fluid Compute (300s max duration).
-  Server-side limits (verified live 2026-11-29): auth + active store membership, 20 req/min per user
-  (in-memory, per instance), prompt <= 50,000 chars, <= 4 images (jpeg/png/webp/gif, 5MB), output
+  Server-side limits (verified live 2026-11-29): auth + active store membership, 40 req/min per user (raised from 20 on 2026-12-17: recorded speech uses 2 per sentence)
+  (in-memory, per instance), prompt <= 50,000 chars, <= 4 images (jpeg/png/webp/gif, 5MB), WAV <= 2M base64 chars, output
   <= 8192 tokens. UI AI features: AI Chef recipes, menu photo scan, Insights; none takes free text,
   so the client-side topic filter in `askOperationsAdvisor` is currently unused.
 - **Auth email (2026-11-28):** "Confirm email" is OFF in Supabase (Auth > Sign In / Providers), so

@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { transcribeSpeech } from '../services/geminiService';
+import { canRecord, openRecorder, Recorder } from '../services/speechRecorder';
 
-const ERROR_TEXT: Record<string, string> = {
-    'not-allowed': 'Microphone access is blocked. Allow it in the browser settings.',
-    'service-not-allowed': 'Speech recognition is turned off on this device.',
-    'audio-capture': 'No microphone found.',
-    network: 'Speech recognition needs an internet connection.',
-    'language-not-supported': 'English speech recognition is not available in this browser.',
-};
-
-/** A session that ends this fast without hearing anything counts as a failed start. */
+/** A browser session that ends this fast without hearing anything counts as a failed start. */
 const FAILED_START_MS = 1000;
 const MAX_FAILED_STARTS = 5;
+/** Waits before each try at sending a recorded phrase (rate limit, flaky kitchen wifi). */
+const SEND_DELAYS_MS = [0, 1500, 4000];
+/** Shown while a recorded phrase is being spoken or transcribed; recordings have no live words. */
+const HEARING = '…';
+
+const recorderError = (err: unknown): string => {
+    const name = err instanceof DOMException ? err.name : '';
+    if (name === 'NotAllowedError') return 'Microphone access is blocked. Allow it for this browser in the settings.';
+    if (name === 'NotFoundError') return 'No microphone found.';
+    return 'The microphone could not be started. Tap it to try again.';
+};
 
 /**
  * Hands-free dictation: keeps listening until `stop()`, calling `onSentence` for every finished phrase.
- * Browsers end a session by themselves after a pause, so it is restarted until the user stops it.
+ * Uses the browser's speech recognition (live words) and switches to recording + `/api/ai` transcription
+ * where that is missing or fails, e.g. Chrome on iPhone and Firefox.
  * (`useVoiceInput` is the one-shot version used by the prep list.)
  */
 export function useDictation(onSentence: (text: string) => void, lang = 'en-GB') {
@@ -22,14 +28,71 @@ export function useDictation(onSentence: (text: string) => void, lang = 'en-GB')
     const [interim, setInterim] = useState('');
     const [error, setError] = useState<string | null>(null);
 
-    const recognitionRef = useRef<SpeechRecognition | null>(null);
+    const session = useRef<Recorder | null>(null);
+    const browserFailed = useRef(false);
+    const mounted = useRef(true);
     const onSentenceRef = useRef(onSentence);
     useEffect(() => { onSentenceRef.current = onSentence; }, [onSentence]);
 
     const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
-    const start = useCallback(() => {
-        if (!Recognition || recognitionRef.current) return;
+    const emit = useCallback((text: string) => {
+        if (mounted.current && text.trim()) onSentenceRef.current(text.trim());
+    }, []);
+
+    const startRecording = useCallback(() => {
+        let speaking = false;
+        let sending = 0;
+        let order = Promise.resolve();
+        let recorder: Recorder | null = null;
+        let ended: 'stop' | 'cancel' | null = null;
+
+        const showState = () => { if (mounted.current) setInterim(speaking || sending ? HEARING : ''); };
+        const finish = (message: string) => {
+            if (!mounted.current || session.current !== current) return;
+            session.current = null;
+            setListening(false);
+            setError(message);
+        };
+        const send = async (clip: string) => {
+            for (const delay of SEND_DELAYS_MS) {
+                if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+                if (!mounted.current) return;
+                try {
+                    emit(await transcribeSpeech(clip));
+                    return;
+                } catch (err) {
+                    console.error('Transcription failed:', err);
+                }
+            }
+            if (mounted.current) setError('The last sentence was not processed. Please say it again.');
+        };
+        const current: Recorder = {
+            stop: () => { ended = 'stop'; recorder?.stop(); },
+            cancel: () => { ended = 'cancel'; recorder?.cancel(); },
+        };
+        session.current = current;
+
+        openRecorder({
+            onSpeaking: value => { speaking = value; showState(); },
+            onClip: clip => {
+                sending++;
+                setError(null);
+                // One at a time, so sentences arrive in the order they were spoken.
+                order = order.then(() => send(clip)).finally(() => { sending--; showState(); });
+                showState();
+            },
+            onLost: () => finish('The microphone was interrupted. Tap it to continue.'),
+        }).then(opened => {
+            recorder = opened;
+            if (ended) opened[ended]();
+        }, (err: unknown) => {
+            console.error('Microphone failed:', err);
+            finish(recorderError(err));
+        });
+    }, [emit]);
+
+    const startBrowser = useCallback(() => {
         const recognition = new Recognition();
         recognition.lang = lang;
         recognition.interimResults = true;
@@ -40,17 +103,13 @@ export function useDictation(onSentence: (text: string) => void, lang = 'en-GB')
         let startedAt = 0;
         let failedStarts = 0;
 
-        const emit = (text: string) => {
-            if (text.trim()) onSentenceRef.current(text.trim());
-        };
         const begin = () => {
             startedAt = Date.now();
             recognition.start();
         };
-        const finish = (message: string | null) => {
-            recognitionRef.current = null;
-            setListening(false);
-            if (message) setError(message);
+        const fallBack = () => {
+            browserFailed.current = true;
+            startRecording();
         };
 
         recognition.onresult = (event: SpeechRecognitionEvent) => {
@@ -64,36 +123,54 @@ export function useDictation(onSentence: (text: string) => void, lang = 'en-GB')
             setInterim(pending);
         };
         recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-            // 'no-speech' and 'aborted' just end the session; onend restarts it.
-            const message = ERROR_TEXT[event.error];
-            if (message) finish(message);
+            // These two just end the session; onend restarts it.
+            if (event.error === 'no-speech' || event.error === 'aborted') return;
+            console.warn('Speech recognition unavailable, recording instead:', event.error);
+            if (session.current === current) fallBack();
         };
         recognition.onend = () => {
             // iOS Safari can end a session without marking the last phrase as final.
             emit(pending);
             pending = '';
-            setInterim('');
-            if (recognitionRef.current !== recognition) return;
-            failedStarts = Date.now() - startedAt < FAILED_START_MS ? failedStarts + 1 : 0;
-            if (failedStarts >= MAX_FAILED_STARTS) {
-                finish('Speech recognition stopped. Tap the microphone to try again.');
+            if (session.current !== current) {
+                if (!session.current) setInterim('');
                 return;
             }
-            begin();
+            setInterim('');
+            failedStarts = Date.now() - startedAt < FAILED_START_MS ? failedStarts + 1 : 0;
+            if (failedStarts >= MAX_FAILED_STARTS) fallBack();
+            else begin();
         };
 
-        recognitionRef.current = recognition;
+        const current: Recorder = {
+            stop: () => recognition.stop(),
+            cancel: () => {
+                recognition.onresult = null;
+                recognition.onend = null;
+                recognition.onerror = null;
+                recognition.abort();
+            },
+        };
+        session.current = current;
+        begin();
+    }, [Recognition, emit, lang, startRecording]);
+
+    const start = useCallback(() => {
+        if (session.current) return;
+        const useBrowser = Boolean(Recognition) && !browserFailed.current;
+        if (!useBrowser && !canRecord()) return;
         setError(null);
         setListening(true);
-        begin();
-    }, [Recognition, lang]);
+        if (useBrowser) startBrowser();
+        else startRecording();
+    }, [Recognition, startBrowser, startRecording]);
 
     /** Stops listening; a phrase still being recognised is delivered first. */
     const stop = useCallback(() => {
-        const recognition = recognitionRef.current;
-        recognitionRef.current = null;
+        const current = session.current;
+        session.current = null;
         setListening(false);
-        recognition?.stop();
+        current?.stop();
     }, []);
 
     // A phone that locks its screen stops the microphone, so keep it awake while listening.
@@ -104,16 +181,14 @@ export function useDictation(onSentence: (text: string) => void, lang = 'en-GB')
         return () => { lock.then(l => l.release()).catch(() => undefined); };
     }, [listening]);
 
-    useEffect(() => () => {
-        const recognition = recognitionRef.current;
-        recognitionRef.current = null;
-        if (recognition) {
-            recognition.onresult = null;
-            recognition.onend = null;
-            recognition.onerror = null;
-            recognition.abort();
-        }
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+            session.current?.cancel();
+            session.current = null;
+        };
     }, []);
 
-    return { supported: Boolean(Recognition), listening, interim, error, start, stop };
+    return { supported: Boolean(Recognition) || canRecord(), listening, interim, error, start, stop };
 }

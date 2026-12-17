@@ -37,6 +37,7 @@ export const fileToGenerativePart = async (file: File): Promise<string> => {
 const callGeminiApi = async (payload: {
   prompt: string;
   imageBase64?: string;
+  audioBase64?: string;
   mimeType?: string;
   model?: string;
   config?: any;
@@ -244,6 +245,16 @@ Return JSON array of recipes.
     try { return JSON.parse(text); } catch { return []; }
   }
   return [];
+};
+
+/** English speech (base64 WAV) to text; '' when nobody is speaking. */
+export const transcribeSpeech = async (audioBase64: string): Promise<string> => {
+  const text = await callGeminiApi({
+    prompt: 'Transcribe the English speech in this audio word for word. It is a kitchen worker counting stock. Output only the words spoken. If nobody is speaking, output [none].',
+    audioBase64,
+    config: { temperature: 0, maxOutputTokens: 300 },
+  });
+  return text.replace(/\[none\]/gi, '').trim();
 };
 
 /** Extracts stock updates from dictated speech. One retry, because NIM occasionally answers 502. */
