@@ -49,8 +49,17 @@
   `audioBase64` -> nemotron-3-nano-omni with thinking off, ~1s, robust to fan noise, no live words).
   Never tell users to switch browser. `/api/ai` only extracts updates, and
   `utils/voiceStock.ts` does matching, unit conversion and arithmetic. Nothing is written until
-  "Apply" (`services/stockChanges.ts`, quantities only; never deletes or changes prices). Unknown
-  items are added as New; a unit that can't convert (box -> g) leaves the quantity blank to type.
+  "Apply" (`services/stockChanges.ts`, quantity + unit only; never deletes or changes prices). Unknown
+  items are added as New. **Units are not locked to the stocked one (user request, 2026-12-17):** a
+  count keeps the spoken unit and Apply switches the item to it (minimum converted, or cleared if it
+  can't be; a priced item converts back to its own unit when possible, as the price is per unit).
+  Only "two MORE boxes" of something in g leaves the total blank to type. Panel is full-screen on
+  phones: newest card on top, big +/- and unit picker, mic + Apply at the bottom.
+- **+/- on inventory cards (2026-12-17):** `QuantityStepper` + `hooks/useQuantityEdit.ts`; taps show at
+  once and are saved together 0.7s after the last one, as a difference on the latest stock; a typed
+  number is saved when the field is left. Steps: g/ml 100, kg/L/lb 0.5, others 1
+  (`utils/stockUnits.ts`, also the shared unit list). Edit/delete icons are always visible on phones.
+- **Voice notes:**
   Why not others: NIM's only audio model on our key (nemotron-3-nano-omni) is fine in English
   (~2s) but unusable in Chinese; OpenRouter `fish-audio/transcribe-2-pro:free` is not streaming and
   needs a key. Prompt gotchas (4B model): quote `heard` words first, ask for unit "none" not ""

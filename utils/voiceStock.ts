@@ -3,6 +3,7 @@
  * The AI only extracts what was said; matching, unit conversion and arithmetic happen here.
  */
 import { InventoryItem } from '../types';
+import { convertQuantity, normalizeUnit, roundQuantity, singular } from './stockUnits';
 
 export type SpokenAction = 'set' | 'add' | 'remove';
 
@@ -21,53 +22,16 @@ export interface StockChange {
     itemId: string | null;
     name: string;
     location: string;
+    /** The unit that was spoken, or the item's own. Saving switches the item to it. */
     unit: string;
     current: number;
+    currentUnit: string;
     /** 'set' replaces the quantity with `amount`; 'delta' adds `amount` (may be negative). */
     mode: 'set' | 'delta';
-    /** null = the spoken unit doesn't convert to the item's unit, so the user has to type the quantity. */
+    /** null = "two more boxes" of something stocked in g: the total is unknown, so the user has to type it. */
     amount: number | null;
     /** What was said, shown while `amount` is null. */
     said: string;
-}
-
-const UNIT_ALIASES: Record<string, string> = {
-    kilo: 'kg', kilogram: 'kg', kilogramme: 'kg', kg: 'kg',
-    gram: 'g', gramme: 'g', g: 'g', gr: 'g',
-    litre: 'L', liter: 'L', l: 'L',
-    millilitre: 'ml', milliliter: 'ml', ml: 'ml', mil: 'ml',
-    pound: 'lb', lb: 'lb',
-    ounce: 'oz', oz: 'oz',
-    piece: 'pcs', pc: 'pcs', unit: 'pcs', each: 'pcs',
-};
-
-/** Units that convert into each other, as multiples of the smallest one. */
-const CONVERTIBLE: Record<string, number>[] = [
-    { g: 1, kg: 1000, oz: 28.3495, lb: 453.592 },
-    { ml: 1, L: 1000 },
-    { pcs: 1, dozen: 12 },
-];
-
-const round = (n: number) => Math.round(n * 1000) / 1000;
-
-const singular = (word: string): string => {
-    if (/(ches|shes|xes|sses|oes)$/.test(word)) return word.slice(0, -2);
-    if (/ies$/.test(word)) return `${word.slice(0, -3)}y`;
-    return /[^s]s$/.test(word) ? word.slice(0, -1) : word;
-};
-
-export function normalizeUnit(unit: string): string {
-    const u = singular(unit.trim().toLowerCase());
-    return UNIT_ALIASES[u] ?? u;
-}
-
-/** Converts between units, or returns null when they can't be converted (e.g. boxes -> g). */
-export function convertQuantity(value: number, from: string, to: string): number | null {
-    const a = normalizeUnit(from);
-    const b = normalizeUnit(to);
-    if (a === b) return value;
-    const group = CONVERTIBLE.find(g => a in g && b in g);
-    return group ? round((value * group[a]) / group[b]) : null;
 }
 
 export const nameKey = (name: string) => name.trim().toLowerCase().split(/\s+/).map(singular).join(' ');
@@ -75,10 +39,11 @@ export const nameKey = (name: string) => name.trim().toLowerCase().split(/\s+/).
 /** The item's quantity once the change is applied; null while the user still has to type it. */
 export function resultQuantity(change: Pick<StockChange, 'mode' | 'amount' | 'current'>): number | null {
     if (change.amount === null) return null;
-    return change.mode === 'set' ? change.amount : Math.max(0, round(change.current + change.amount));
+    return change.mode === 'set' ? change.amount : Math.max(0, roundQuantity(change.current + change.amount));
 }
 
-function toChange(update: SpokenUpdate, inventory: InventoryItem[]): StockChange {
+/** `earlier` is the pending change for the same item: after "two boxes", "one more" means boxes too. */
+function toChange(update: SpokenUpdate, inventory: InventoryItem[], earlier?: StockChange): StockChange {
     const key = nameKey(update.item);
     const match = inventory.find(i => nameKey(i.name) === key);
     const mode = update.action === 'set' ? 'set' as const : 'delta' as const;
@@ -86,39 +51,49 @@ function toChange(update: SpokenUpdate, inventory: InventoryItem[]): StockChange
     const signed = (n: number | null) => (n !== null && update.action === 'remove' ? -n : n);
 
     if (match) {
-        const unit = match.quantityUnit || 'pcs';
+        const currentUnit = match.quantityUnit || 'pcs';
+        const stockUnit = earlier?.unit ?? currentUnit;
+        const current = match.quantityValue ?? 0;
+        const base = { key: match.id, itemId: match.id, name: match.name, location: match.location, current, currentUnit, said };
+        const sameUnit = !update.unit || normalizeUnit(update.unit) === normalizeUnit(stockUnit);
         // "None left" is zero in any unit.
-        const converted = !update.unit || update.value === 0 ? update.value : convertQuantity(update.value, update.unit, unit);
-        return {
-            key: match.id, itemId: match.id, name: match.name, location: match.location, unit,
-            current: match.quantityValue ?? 0, mode, amount: signed(converted), said,
-        };
+        if (sameUnit || update.value === 0) return { ...base, unit: stockUnit, mode, amount: signed(update.value) };
+
+        // A count is kept in the unit it was spoken in ("two kilos" -> 2 kg even if the item was in g).
+        const spokenUnit = normalizeUnit(update.unit);
+        if (spokenUnit !== 'dozen' && (mode === 'set' || (update.action === 'add' && current === 0 && !earlier))) {
+            return { ...base, unit: spokenUnit, mode: 'set', amount: update.value };
+        }
+        return { ...base, unit: stockUnit, mode, amount: signed(convertQuantity(update.value, spokenUnit, stockUnit)) };
     }
 
-    const spoken = normalizeUnit(update.unit || 'pcs');
+    const spoken = normalizeUnit(update.unit || earlier?.unit || 'pcs');
     const unit = spoken === 'dozen' ? 'pcs' : spoken;
     return {
         key: `new:${key}`, itemId: null, name: update.item.trim(), location: '', unit,
-        current: 0, mode, amount: signed(convertQuantity(update.value, spoken, unit)), said,
+        current: 0, currentUnit: unit, mode, amount: signed(convertQuantity(update.value, spoken, unit)), said,
     };
 }
 
 /** Combines a new change with an earlier one for the same item: a count replaces it, "+2" adds to it. */
 function combine(earlier: StockChange, next: StockChange): StockChange {
-    if (next.mode === 'set' || next.amount === null || earlier.amount === null) return next;
+    if (next.mode === 'set') return next;
+    // Adding to an unknown total leaves it unknown; show everything that was said.
+    if (earlier.amount === null) return { ...earlier, said: `${earlier.said}, ${next.said}` };
+    if (next.amount === null) return next;
     // A new item can be heard in another unit the second time.
     const delta = convertQuantity(next.amount, next.unit, earlier.unit);
     if (delta === null) return { ...next, unit: earlier.unit, amount: null };
-    const amount = round(earlier.amount + delta);
+    const amount = roundQuantity(earlier.amount + delta);
     return { ...earlier, amount: earlier.mode === 'set' ? Math.max(0, amount) : amount };
 }
 
 /** Adds spoken updates to the list of pending changes, one entry per item, newest first. */
 export function mergeUpdates(changes: StockChange[], updates: SpokenUpdate[], inventory: InventoryItem[]): StockChange[] {
     return updates.reduce((list, update) => {
-        const next = toChange(update, inventory);
-        const earlier = list.find(c => c.key === next.key);
-        return [earlier ? combine(earlier, next) : next, ...list.filter(c => c.key !== next.key)];
+        const earlier = list.find(c => nameKey(c.name) === nameKey(update.item));
+        const next = toChange(update, inventory, earlier);
+        return [earlier ? combine(earlier, next) : next, ...list.filter(c => c !== earlier)];
     }, changes);
 }
 

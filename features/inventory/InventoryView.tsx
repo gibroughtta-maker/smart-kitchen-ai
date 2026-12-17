@@ -11,6 +11,7 @@ import React, { useState, useMemo } from 'react';
 import { Store, Edit, Mic, Plus, Search, X, Package, Filter, MapPin } from 'lucide-react';
 import InventoryCard from '../../components/InventoryCard';
 import { EditableTitle } from '../../components/EditableTitle';
+import { QuantityEdit } from '../../hooks/useQuantityEdit';
 import { InventoryItem, Business } from '../../types';
 
 interface InventoryViewProps {
@@ -23,6 +24,7 @@ interface InventoryViewProps {
     onDeleteInventoryItem?: (id: string) => void;
     onEditInventoryItem: (item: InventoryItem) => void;
     onOpenMetaManager: () => void;
+    onChangeQuantity: (item: InventoryItem, edit: QuantityEdit) => Promise<boolean>;
     onAddItem: () => void;
     onOpenVoice: () => void;
     onWastage?: (item: InventoryItem) => void;
@@ -38,6 +40,7 @@ export function InventoryView({
     onDeleteInventoryItem,
     onEditInventoryItem,
     onOpenMetaManager,
+    onChangeQuantity,
     onAddItem,
     onOpenVoice,
     onWastage,
@@ -224,6 +227,7 @@ export function InventoryView({
                         onRemove={onDeleteInventoryItem}
                         onEdit={onEditInventoryItem}
                         onWastage={onWastage}
+                        onChangeQuantity={onChangeQuantity}
                     />
                 ))}
             </div>

@@ -3,6 +3,8 @@ import { supabase } from './supabase';
 import { InventoryItem } from '../types';
 import { mapDbRowToInventoryItem } from '../utils/transforms';
 import { toISODate } from '../utils/dateUtils';
+import { saveStockChanges } from '../services/stockChanges';
+import type { QuantityEdit } from '../hooks/useQuantityEdit';
 
 // 🆕 Add mode type for inventory updates
 type InventoryUpdateMode = 'cumulative' | 'stocktake';
@@ -18,6 +20,8 @@ interface InventoryContextType {
     // 🆕 Added mode: 'cumulative' (receipt/add) or 'stocktake' (fridge/overwrite)
     addItems: (items: InventoryItem[], businessId: string, mode?: InventoryUpdateMode) => Promise<void>;
     updateItem: (item: InventoryItem) => Promise<boolean>;
+    /** Changes only the quantity and leaves the list order alone. */
+    changeQuantity: (item: InventoryItem, edit: QuantityEdit) => Promise<boolean>;
     deleteItem: (id: string, businessId: string) => Promise<boolean>;
     getFilteredInventory: (businessId: string | null, isMasterView: boolean) => InventoryItem[];
     clearInventoryForBusiness: (businessId: string) => void;
@@ -158,6 +162,24 @@ export function InventoryProvider({ children }: InventoryProviderProps) {
             return true;
         } catch (e: any) {
             console.error('updateItem error:', e);
+            return false;
+        }
+    }, []);
+
+    const changeQuantity = useCallback(async (item: InventoryItem, edit: QuantityEdit): Promise<boolean> => {
+        const unit = item.quantityUnit || 'pcs';
+        try {
+            const [saved] = await saveStockChanges([{
+                key: item.id, itemId: item.id, name: item.name, location: item.location, said: '',
+                unit, current: item.quantityValue ?? 0, currentUnit: unit, ...edit,
+            }], item.businessId);
+            if (!saved) return false;
+            setInventory(prev => prev.map(i => i.id === item.id
+                ? { ...i, quantityValue: saved.quantity, quantity: `${saved.quantity} ${unit}` }
+                : i));
+            return true;
+        } catch (e) {
+            console.error('changeQuantity error:', e);
             return false;
         }
     }, []);
@@ -308,6 +330,7 @@ export function InventoryProvider({ children }: InventoryProviderProps) {
         loadInventory,
         addItems,
         updateItem,
+        changeQuantity,
         deleteItem,
         getFilteredInventory,
         clearInventoryForBusiness,

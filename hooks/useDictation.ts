@@ -8,7 +8,7 @@ const MAX_FAILED_STARTS = 5;
 /** Waits before each try at sending a recorded phrase (rate limit, flaky kitchen wifi). */
 const SEND_DELAYS_MS = [0, 1500, 4000];
 /** Shown while a recorded phrase is being spoken or transcribed; recordings have no live words. */
-const HEARING = '…';
+const HEARING = 'Hearing you…';
 
 const recorderError = (err: unknown): string => {
     const name = err instanceof DOMException ? err.name : '';

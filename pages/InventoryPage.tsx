@@ -133,6 +133,8 @@ export const InventoryPage = () => {
 
     const handleDeleteInventoryItem = async (id: string) => {
         if (!activeBusiness?.id) return;
+        const name = inventoryCtx.inventory.find(i => i.id === id)?.name ?? 'this item';
+        if (!window.confirm(`Delete ${name}?`)) return;
         const success = await inventoryCtx.deleteItem(id, activeBusiness.id);
         if (!success) alert('Delete failed');
     };
@@ -194,6 +196,7 @@ export const InventoryPage = () => {
                     setEditingItem(null);
                     setIsEditModalOpen(true);
                 }}
+                onChangeQuantity={inventoryCtx.changeQuantity}
                 onOpenVoice={() => setIsVoiceOpen(true)}
                 onWastage={setWastageItem}
                 onOpenSetupWizard={() => setIsSetupWizardOpen(true)}

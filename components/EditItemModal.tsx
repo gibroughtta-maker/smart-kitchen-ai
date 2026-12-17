@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { InventoryItem, Container } from '../types';
 import { X, Box } from 'lucide-react';
+import { STOCK_UNITS } from '../utils/stockUnits';
 
 interface Props {
   isOpen: boolean;
@@ -25,8 +26,6 @@ const DEFAULT_ITEM: Partial<InventoryItem> = {
   expiryDate: new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0]
 };
 
-
-const UNITS = ['kg', 'g', 'L', 'ml', 'pcs', 'lb', 'oz', 'jar', 'tub', 'container', 'bottle', 'box', 'bag'];
 
 const EditItemModal: React.FC<Props> = ({ isOpen, onClose, onSave, item, categories, locations, containers = [], canEditPrice = true }) => {
   const priceLocked = !!item && !canEditPrice;
@@ -170,7 +169,7 @@ const EditItemModal: React.FC<Props> = ({ isOpen, onClose, onSave, item, categor
                   onChange={handleChange}
                   className="w-1/3 px-2 py-2.5 rounded-lg border border-border bg-white text-gray-900 text-sm focus:outline-none focus:border-accent"
                 >
-                  {[...new Set([...UNITS, formData.quantityUnit || 'pcs'])].map(u => <option key={u} value={u}>{u}</option>)}
+                  {[...new Set([...STOCK_UNITS, formData.quantityUnit || 'pcs'])].map(u => <option key={u} value={u}>{u}</option>)}
                 </select>
               </div>
             </div>

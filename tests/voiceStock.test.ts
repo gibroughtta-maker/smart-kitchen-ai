@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { InventoryItem } from '../types';
 import {
-    convertQuantity, mentionsQuantity, mergeUpdates, normalizeUnit, parseSpokenUpdates, resultQuantity, SpokenUpdate,
+    mentionsQuantity, mergeUpdates, parseSpokenUpdates, resultQuantity, SpokenUpdate,
 } from '../utils/voiceStock';
+import { convertQuantity, normalizeUnit, quantityStep } from '../utils/stockUnits';
 
 const item = (id: string, name: string, quantityValue: number, quantityUnit: string): InventoryItem => ({
     id, name, quantityValue, quantityUnit, businessId: 'b', quantity: '', category: '', location: 'Fridge', expiryDate: '', addedDate: '',
@@ -23,9 +24,15 @@ describe('units', () => {
     });
 });
 
+describe('quantityStep', () => {
+    it('is bigger for grams than for pieces', () => {
+        expect(['g', 'ml', 'kg', 'L', 'pcs', 'bottle'].map(quantityStep)).toEqual([100, 100, 0.5, 0.5, 1, 1]);
+    });
+});
+
 describe('mergeUpdates', () => {
-    it('matches items ignoring case and plurals, and converts to the stocked unit', () => {
-        const [change] = merge(say('Pistachios', 'set', 2, 'kilos'));
+    it('matches items ignoring case and plurals, and adds in the stocked unit', () => {
+        const [change] = merge(say('Pistachios', 'add', 2, 'kilos'));
         expect(change).toMatchObject({ itemId: '1', current: 400, amount: 2000, unit: 'g' });
         expect(merge(say('tomato', 'set', 3))[0].itemId).toBe('3');
     });
@@ -34,9 +41,23 @@ describe('mergeUpdates', () => {
         expect(resultQuantity(merge(say('Mayo', 'remove', 3))[0])).toBe(7);
         expect(resultQuantity(merge(say('Mayo', 'remove', 30))[0])).toBe(0);
     });
-    it('asks for the quantity when the unit does not convert, except for zero', () => {
-        expect(merge(say('pistachio', 'set', 2, 'box'))[0]).toMatchObject({ amount: null, said: '2 box', unit: 'g' });
-        expect(merge(say('pistachio', 'set', 0, 'box'))[0].amount).toBe(0);
+    it('keeps a count in the unit it was spoken in', () => {
+        expect(merge(say('pistachio', 'set', 2, 'kilos'))[0]).toMatchObject({ amount: 2, unit: 'kg', current: 400, currentUnit: 'g' });
+        expect(merge(say('pistachio', 'set', 2, 'boxes'))[0]).toMatchObject({ amount: 2, unit: 'box' });
+        expect(merge(say('tomatoes', 'set', 2, 'dozen'))[0]).toMatchObject({ amount: 24, unit: 'pcs' });
+        expect(merge(say('pistachio', 'set', 0, 'box'))[0]).toMatchObject({ amount: 0, unit: 'g' });
+    });
+    it('asks for the total when boxes are added to grams', () => {
+        expect(merge(say('pistachio', 'add', 2, 'box'))[0]).toMatchObject({ amount: null, said: '2 box', unit: 'g' });
+    });
+    it('continues in the unit of the pending change', () => {
+        expect(merge(say('pistachio', 'set', 2, 'box'), say('pistachio', 'add', 1, 'box'))[0]).toMatchObject({ amount: 3, unit: 'box', currentUnit: 'g' });
+        expect(merge(say('pistachio', 'set', 2, 'box'), say('pistachio', 'add', 1))[0]).toMatchObject({ amount: 3, unit: 'box' });
+        expect(merge(say('pistachio', 'set', 2, 'kg'), say('pistachio', 'remove', 500, 'g'))[0]).toMatchObject({ amount: 1.5, unit: 'kg' });
+        expect(merge(say('lemon', 'set', 2, 'bag'), say('lemon', 'add', 1))[0]).toMatchObject({ amount: 3, unit: 'bag' });
+    });
+    it('keeps an unknown total unknown when more is added', () => {
+        expect(merge(say('pistachio', 'add', 2, 'box'), say('pistachio', 'add', 100, 'g'))[0]).toMatchObject({ amount: null, said: '2 box, 100 g' });
     });
     it('keeps one entry per item: a recount replaces, "more" accumulates', () => {
         const recount = merge(say('Mayo', 'set', 4), say('Mayo', 'set', 5));

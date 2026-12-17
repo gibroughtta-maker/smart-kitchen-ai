@@ -29,19 +29,30 @@ describe('VoiceStockPanel', () => {
 
     it('turns speech into changes and saves them with one tap', async () => {
         parse.mockResolvedValue([{ item: 'Milk', action: 'set', value: 3, unit: 'L' }, { item: 'lemon', action: 'add', value: 6, unit: '' }]);
-        save.mockResolvedValue(['m', 'new:lemon']);
+        save.mockResolvedValue([{ key: 'm', quantity: 4 }, { key: 'new:lemon', quantity: 6 }]);
         open();
         expect(start).toHaveBeenCalled();
         await act(async () => speak('three litres of milk and six lemons'));
         expect(parse).toHaveBeenCalledWith('three litres of milk and six lemons', ['Milk']);
         expect((await screen.findByLabelText<HTMLInputElement>('Milk quantity')).value).toBe('3');
-        expect(screen.getByText('New')).toBeTruthy();
+        expect(screen.getByText('New item')).toBeTruthy();
 
-        fireEvent.change(screen.getByLabelText('Milk quantity'), { target: { value: '4' } });
+        fireEvent.click(screen.getByLabelText('More Milk'));
+        fireEvent.click(screen.getByLabelText('More Milk'));
+        fireEvent.change(screen.getByLabelText('lemon unit'), { target: { value: 'bag' } });
         fireEvent.click(screen.getByRole('button', { name: 'Apply 2' }));
         await waitFor(() => expect(onClose).toHaveBeenCalled());
-        expect(save.mock.calls[0][0]).toEqual(expect.arrayContaining([expect.objectContaining({ itemId: 'm', mode: 'set', amount: 4 })]));
+        expect(save.mock.calls[0][0]).toEqual(expect.arrayContaining([expect.objectContaining({ itemId: 'm', mode: 'set', amount: 4 }), expect.objectContaining({ name: 'lemon', unit: 'bag', amount: 6 })]));
         expect(onSaved).toHaveBeenCalled();
+    });
+
+    it('leaves an unknown total empty when its unit is changed', async () => {
+        parse.mockResolvedValue([{ item: 'Milk', action: 'add', value: 2, unit: 'box' }]);
+        open();
+        await act(async () => speak('two more boxes of milk'));
+        fireEvent.change(await screen.findByLabelText('Milk unit'), { target: { value: 'ml' } });
+        expect(screen.getByLabelText<HTMLInputElement>('Milk quantity').value).toBe('');
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true);
     });
 
     it('joins a product and its amount spoken across a pause, without an AI call for the first half', async () => {

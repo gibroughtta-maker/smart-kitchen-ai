@@ -1,5 +1,7 @@
 import React from 'react';
 import { InventoryItem } from '../types';
+import QuantityStepper from './QuantityStepper';
+import { QuantityEdit, useQuantityEdit } from '../hooks/useQuantityEdit';
 import { Trash2, Clock, AlertTriangle, Pencil, Calendar, MapPin } from 'lucide-react';
 import { getCategoryStyle, getStockStatus, getStatusStyle, getProgressBarColor } from '../utils/categoryColors';
 
@@ -9,9 +11,12 @@ interface Props {
   onRemove?: (id: string) => void;
   onEdit: (item: InventoryItem) => void;
   onWastage?: (item: InventoryItem) => void;
+  /** Saves a quantity changed on the card; resolves to false if that failed. */
+  onChangeQuantity: (item: InventoryItem, edit: QuantityEdit) => Promise<boolean>;
 }
 
-const InventoryCard: React.FC<Props> = ({ item, onRemove, onEdit, onWastage }) => {
+const InventoryCard: React.FC<Props> = ({ item, onRemove, onEdit, onWastage, onChangeQuantity }) => {
+  const { quantity, failed, change, flush } = useQuantityEdit(item, onChangeQuantity);
   // Calculate expiry status
   const hasExpiryDate = Boolean(item.expiryDate);
   const daysUntilExpiry = hasExpiryDate
@@ -25,7 +30,7 @@ const InventoryCard: React.FC<Props> = ({ item, onRemove, onEdit, onWastage }) =
 
   // Calculate stock status (using parLevel if available, otherwise estimate)
   const parLevel = (item as any).minStockLevel || (item as any).parLevel || 10;
-  const currentQuantity = parseFloat(String(item.quantity).replace(/[^0-9.]/g, '')) || 0;
+  const currentQuantity = quantity ?? 0;
   const stockPercentage = Math.min((currentQuantity / parLevel) * 100, 100);
   const stockStatus = getStockStatus(currentQuantity, parLevel);
   const statusStyle = getStatusStyle(stockStatus);
@@ -72,10 +77,14 @@ const InventoryCard: React.FC<Props> = ({ item, onRemove, onEdit, onWastage }) =
       {/* Stock Level Progress Bar */}
       <div className="mb-3">
         <div className="flex items-center justify-between text-sm mb-1.5">
-          <span className="text-[#787774]">Stock Level</span>
-          <span className="font-semibold text-[#37352f]">
-            {item.quantity} / {parLevel}
-          </span>
+          <span className={failed ? 'text-[#8b3a3a] font-semibold' : 'text-[#787774]'}>{failed ? 'Not saved' : 'Stock Level'}</span>
+          {item.minStockLevel ? <span className="text-[#787774]">Min {item.minStockLevel} {item.quantityUnit}</span> : null}
+        </div>
+        <div className="flex items-center gap-3 mb-3">
+          <div className="flex-1 min-w-0">
+            <QuantityStepper label={item.name} value={quantity} unit={item.quantityUnit || 'pcs'} onChange={change} onCommit={() => void flush()} />
+          </div>
+          <span className="font-semibold text-[#37352f]">{item.quantityUnit}</span>
         </div>
         <div className="h-1.5 bg-[#f7f6f3] rounded-full overflow-hidden">
           <div
@@ -116,8 +125,8 @@ const InventoryCard: React.FC<Props> = ({ item, onRemove, onEdit, onWastage }) =
             </>
           )}
 
-          {/* Standard Actions (hover reveal) */}
-          <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          {/* Standard Actions (hover reveal; always visible on phones, which have no hover) */}
+          <div className="flex gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
             <button
               onClick={() => onEdit(item)}
               className="p-1.5 rounded-md hover:bg-[#f7f6f3] transition-colors"
