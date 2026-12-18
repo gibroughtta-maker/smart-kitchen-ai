@@ -1,5 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { Client, credentials, Metadata } from '@grpc/grpc-js';
+import protobuf from 'protobufjs';
 
 /**
  * AI proxy: authenticated users -> NVIDIA NIM (OpenAI-compatible chat completions).
@@ -16,8 +18,8 @@ export const NIM_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
  */
 export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
 /**
- * Speech to text (English). The only audio model open to this key; 0.5-1s per sentence with reasoning off,
- * and it answers with empty content when nobody speaks (2026-12-17). Its Chinese is unusable.
+ * Speech to text fallback, used when Whisper (below) fails. 0.5-3s per sentence with reasoning off; its
+ * word errors doubled in loud kitchen noise and it misheard most uncommon product names (2026-12-18 test).
  */
 export const NIM_AUDIO_MODEL = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
 /** ~45s of 16 kHz mono WAV. */
@@ -179,6 +181,105 @@ export async function callNim(req: AiRequest, apiKey: string, model: string): Pr
     return { ok: true, text: extractText(data, req.json !== null), status: res.status, error: '' };
 }
 
+// ============ SPEECH TO TEXT (Whisper on NVIDIA Riva) ============
+
+/**
+ * OpenAI Whisper large v3 hosted by NVIDIA, reached over gRPC (the hosted speech models have no HTTP API).
+ * Chosen 2026-12-18 over parakeet-ctc-1.1b, nemotron-asr-streaming and the omni model: fewest word errors
+ * (2.6%, unchanged by loud fan noise; best on uncommon product names), ~0.3s per sentence. It can't be
+ * given a vocabulary, and on noise or silence it invents "Okay." (see `cleanTranscript`).
+ * Override with `NVIDIA_ASR_FUNCTION_ID` (ids: GET https://api.nvcf.nvidia.com/v2/nvcf/functions).
+ */
+export const RIVA_WHISPER_FUNCTION_ID = 'b702f636-f60c-4a3d-a6f4-f3568c13bd7d';
+const RIVA_HOST = 'grpc.nvcf.nvidia.com:443';
+const RIVA_TIMEOUT_MS = 15_000;
+/** The part of NVIDIA's riva_asr.proto that offline recognition needs (github.com/nvidia-riva/common). */
+const RIVA_SCHEMA = {"nested":{"nvidia":{"nested":{"riva":{"nested":{"asr":{"nested":{"RecognizeRequest":{"fields":{"config":{"type":"RecognitionConfig","id":1},"audio":{"type":"bytes","id":2}}},"RecognizeResponse":{"fields":{"results":{"rule":"repeated","type":"SpeechRecognitionResult","id":1}}},"RecognitionConfig":{"fields":{"encoding":{"type":"nvidia.riva.AudioEncoding","id":1},"sampleRateHertz":{"type":"int32","id":2},"languageCode":{"type":"string","id":3},"maxAlternatives":{"type":"int32","id":4},"profanityFilter":{"type":"bool","id":5},"speechContexts":{"rule":"repeated","type":"SpeechContext","id":6},"audioChannelCount":{"type":"int32","id":7},"enableWordTimeOffsets":{"type":"bool","id":8},"enableAutomaticPunctuation":{"type":"bool","id":11},"enableSeparateRecognitionPerChannel":{"type":"bool","id":12},"model":{"type":"string","id":13},"verbatimTranscripts":{"type":"bool","id":14}}},"SpeechContext":{"fields":{"phrases":{"rule":"repeated","type":"string","id":1},"boost":{"type":"float","id":4}}},"SpeechRecognitionResult":{"fields":{"alternatives":{"rule":"repeated","type":"SpeechRecognitionAlternative","id":1},"channelTag":{"type":"int32","id":2},"audioProcessed":{"type":"float","id":3}}},"SpeechRecognitionAlternative":{"fields":{"transcript":{"type":"string","id":1},"confidence":{"type":"float","id":2},"languageCode":{"rule":"repeated","type":"string","id":4}}},"RivaSpeechRecognition":{"methods":{"Recognize":{"requestType":"RecognizeRequest","responseType":"RecognizeResponse"}}}}},"AudioEncoding":{"values":{"ENCODING_UNSPECIFIED":0,"LINEAR_PCM":1}}}}}}}};
+
+const rivaTypes = protobuf.Root.fromJSON(RIVA_SCHEMA);
+const RecognizeRequest = rivaTypes.lookupType('nvidia.riva.asr.RecognizeRequest');
+const RecognizeResponse = rivaTypes.lookupType('nvidia.riva.asr.RecognizeResponse');
+let rivaClient: Client | null = null;
+
+/** 16-bit PCM samples and their rate from a mono WAV clip; null for anything else. */
+export function readWav(wav: Buffer): { pcm: Buffer; sampleRate: number } | null {
+    if (wav.length < 12 || wav.toString('latin1', 0, 4) !== 'RIFF' || wav.toString('latin1', 8, 12) !== 'WAVE') return null;
+    let sampleRate = 0;
+    for (let at = 12; at + 8 <= wav.length;) {
+        const id = wav.toString('latin1', at, at + 4);
+        const size = wav.readUInt32LE(at + 4);
+        if (id === 'fmt ' && at + 24 <= wav.length) {
+            const pcm16Mono = wav.readUInt16LE(at + 8) === 1 && wav.readUInt16LE(at + 10) === 1 && wav.readUInt16LE(at + 22) === 16;
+            if (!pcm16Mono) return null;
+            sampleRate = wav.readUInt32LE(at + 12);
+        }
+        if (id === 'data') return sampleRate ? { pcm: wav.subarray(at + 8, Math.min(wav.length, at + 8 + size)), sampleRate } : null;
+        at += 8 + size + (size % 2);
+    }
+    return null;
+}
+
+/** Whisper's answers to noise and silence ("Okay.", "Thank you.", ".") are dropped; "2. Bags of" -> "2 bags of". */
+export function cleanTranscript(text: string): string {
+    const t = text.trim().replace(/\b(\d+)\.\s+([A-Z])(?=[a-z]+ of\b)/g, (_, n: string, c: string) => `${n} ${c.toLowerCase()}`);
+    return /^(okay|ok|thank you( very much)?|thanks( for watching)?|you|bye)?[\s.,!?]*$/i.test(t) ? '' : t;
+}
+
+const transcriptsOf = (response: unknown): string[] => {
+    const results = isRecord(response) && Array.isArray(response.results) ? response.results : [];
+    return results.map((result: unknown) => {
+        const alternatives = isRecord(result) && Array.isArray(result.alternatives) ? result.alternatives : [];
+        const best: unknown = alternatives[0];
+        return isRecord(best) && typeof best.transcript === 'string' ? best.transcript : '';
+    });
+};
+
+/** English speech in a base64 WAV clip -> text ('' when nobody spoke). Rejects on any failure. */
+export function transcribeWithRiva(wavBase64: string, apiKey: string, functionId = RIVA_WHISPER_FUNCTION_ID): Promise<string> {
+    const audio = readWav(Buffer.from(wavBase64, 'base64'));
+    if (!audio) return Promise.reject(new Error('Audio is not 16-bit mono PCM WAV'));
+    const client = (rivaClient ??= new Client(RIVA_HOST, credentials.createSsl()));
+    const metadata = new Metadata();
+    metadata.set('function-id', functionId);
+    metadata.set('authorization', `Bearer ${apiKey}`);
+    const request = {
+        config: { encoding: 'LINEAR_PCM', sampleRateHertz: audio.sampleRate, languageCode: 'en-US', maxAlternatives: 1, audioChannelCount: 1, enableAutomaticPunctuation: true },
+        audio: audio.pcm,
+    };
+    return new Promise((resolve, reject) => {
+        client.makeUnaryRequest(
+            '/nvidia.riva.asr.RivaSpeechRecognition/Recognize',
+            (value: typeof request) => Buffer.from(RecognizeRequest.encode(RecognizeRequest.fromObject(value)).finish()),
+            (bytes: Buffer): unknown => RecognizeResponse.toObject(RecognizeResponse.decode(bytes), { defaults: true }),
+            request,
+            metadata,
+            { deadline: Date.now() + RIVA_TIMEOUT_MS },
+            (err, response) => (err ? reject(err) : resolve(cleanTranscript(transcriptsOf(response).join(' ')))),
+        );
+    });
+}
+
+export interface AiAnswer extends NimResult {
+    /** Which model answered; for recorded speech this tells whether Whisper or the fallback was used. */
+    engine: string;
+}
+
+/** Answers a validated request: speech goes to Whisper (falling back to the omni model), the rest to NIM. */
+export async function answerAiRequest(
+    req: AiRequest, apiKey: string, env: Record<string, string | undefined>, transcribe = transcribeWithRiva,
+): Promise<AiAnswer> {
+    if (req.audio) {
+        try {
+            const text = await transcribe(req.audio, apiKey, env.NVIDIA_ASR_FUNCTION_ID || RIVA_WHISPER_FUNCTION_ID);
+            return { ok: true, text, status: 200, error: '', engine: 'whisper' };
+        } catch (err) {
+            console.error('[AI] Whisper failed, using the omni model instead:', err instanceof Error ? err.message.slice(0, 200) : err);
+        }
+    }
+    const model = pickNimModel(req, env);
+    return { ...(await callNim(req, apiKey, model)), engine: model };
+}
+
 // ============ HTTP HANDLER ============
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -268,13 +369,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const parsed = parseAiRequest(req.body);
         if (typeof parsed === 'string') return res.status(400).json({ error: parsed });
 
-        const model = pickNimModel(parsed, process.env);
-        const result = await callNim(parsed, apiKey, model);
+        const result = await answerAiRequest(parsed, apiKey, process.env);
         if (!result.ok) {
-            console.error('[AI] NIM error', { status: result.status, model, images: parsed.images.length, error: result.error });
+            console.error('[AI] NIM error', { status: result.status, model: result.engine, images: parsed.images.length, error: result.error });
             return res.status(502).json({ error: 'AI service temporarily unavailable. Please try again.' });
         }
-        return res.status(200).json({ text: result.text });
+        return res.status(200).json({ text: result.text, engine: result.engine });
     } catch (error) {
         console.error('[AI] Handler error:', error);
         return res.status(500).json({ error: 'An unexpected error occurred' });

@@ -46,7 +46,16 @@
   screen wake lock; Android = one phrase per session). **The store's phones are Chrome on iPhone and
   Firefox on Android, which have no Web Speech**, so when it is missing or errors the hook records
   instead (`services/speechRecorder.ts`: noise-relative phrase cutting -> 16 kHz WAV -> `/api/ai`
-  `audioBase64` -> nemotron-3-nano-omni with thinking off, ~1s, robust to fan noise, no live words).
+  `audioBase64`, no live words). **Transcription = Whisper large v3 on NVIDIA Riva (2026-12-18, user's
+  choice)**: hosted NVIDIA speech models are gRPC-only (`grpc.nvcf.nvidia.com:443`, `function-id`
+  header, same `NVIDIA_API_KEY`; no HTTP/realtime endpoint, `/v1/audio/transcriptions` 404s), called
+  from `api/ai.ts` with `@grpc/grpc-js` + an embedded slice of riva_asr.proto. ~0.2s/sentence. Falls
+  back to nemotron-3-nano-omni if it fails; the response's `engine` says which answered. Test
+  (13 sentences x clean/fan noise, synthetic voice): Whisper 2.6% word errors, parakeet-ctc-1.1b 7.1%
+  (3.4% with product-name boosting), nemotron-asr-streaming 8.5%, omni 10.8% (20% in loud noise).
+  Whisper turns noise/silence into "Okay." -> `cleanTranscript` drops it. Live words on these phones
+  would need a browser-direct service with short-lived tokens (e.g. Deepgram); NVIDIA keys must never
+  reach the browser. Newest NVIDIA ASR, Nemotron 3.5 Transcribe (2026-10), is not hosted for this key.
   Never tell users to switch browser. `/api/ai` only extracts updates, and
   `utils/voiceStock.ts` does matching, unit conversion and arithmetic. Nothing is written until
   "Apply" (`services/stockChanges.ts`, quantity + unit only; never deletes or changes prices). Unknown

@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
-    buildNimPayload, DEFAULT_NIM_MODEL, extractText, MAX_AUDIO_BASE64_CHARS, NIM_AUDIO_MODEL, parseAiRequest, pickNimModel, toJsonSchema,
+    answerAiRequest, buildNimPayload, cleanTranscript, DEFAULT_NIM_MODEL, readWav, extractText, MAX_AUDIO_BASE64_CHARS, NIM_AUDIO_MODEL, parseAiRequest, pickNimModel, toJsonSchema,
 } from '../api/ai';
 
 describe('AI proxy (NVIDIA NIM)', () => {
@@ -36,6 +36,41 @@ describe('AI proxy (NVIDIA NIM)', () => {
         expect(parseAiRequest({ prompt: 'x', audioBase64: 'SUQz' })).toMatch(/WAV/);
         expect(parseAiRequest({ prompt: 'x', audioBase64: 5 })).toMatch(/WAV/);
         expect(parseAiRequest({ prompt: 'x', audioBase64: 'UklGR'.padEnd(MAX_AUDIO_BASE64_CHARS + 1, 'A') })).toMatch(/too long/);
+    });
+
+    it('reads 16-bit mono WAV and refuses other audio', () => {
+        const wav = (format: number, channels: number, bits: number) => {
+            const b = Buffer.alloc(48);
+            b.write('RIFF', 0); b.writeUInt32LE(40, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16);
+            b.writeUInt16LE(format, 20); b.writeUInt16LE(channels, 22); b.writeUInt32LE(16000, 24); b.writeUInt16LE(bits, 34);
+            b.write('data', 36); b.writeUInt32LE(4, 40); b.writeInt16LE(7, 44); b.writeInt16LE(-7, 46);
+            return b;
+        };
+        expect(readWav(wav(1, 1, 16))).toEqual({ pcm: Buffer.from([7, 0, 0xf9, 0xff]), sampleRate: 16000 });
+        expect(readWav(wav(1, 2, 16))).toBeNull();
+        expect(readWav(wav(3, 1, 32))).toBeNull();
+        expect(readWav(Buffer.from('not a wav file'))).toBeNull();
+    });
+
+    it("drops Whisper's answers to noise and silence", () => {
+        expect(['Okay.', ' . ', 'Thank you.', 'you', '']).toEqual(['Okay.', ' . ', 'Thank you.', 'you', ''].filter(t => cleanTranscript(t) === ''));
+        expect(cleanTranscript(' Okay, two bags of flour. ')).toBe('Okay, two bags of flour.');
+        expect(cleanTranscript('2. Bags of pork in the freezer. 3. Boxes of salt.')).toBe('2 bags of pork in the freezer. 3 boxes of salt.');
+        expect(cleanTranscript('We have 3. Mayo is out.')).toBe('We have 3. Mayo is out.');
+    });
+
+    it('transcribes speech with Whisper and falls back to the omni model when it fails', async () => {
+        const parsed = parseAiRequest({ prompt: 'Transcribe', audioBase64: 'UklGRabc' });
+        if (typeof parsed === 'string') throw new Error(parsed);
+        await expect(answerAiRequest(parsed, 'k', {}, async () => 'two eggs')).resolves.toMatchObject({ ok: true, text: 'two eggs', engine: 'whisper' });
+
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'two eggs' } }] })));
+        const answer = await answerAiRequest(parsed, 'k', {}, () => Promise.reject(new Error('NOT_FOUND')));
+        expect(answer).toMatchObject({ ok: true, text: 'two eggs', engine: NIM_AUDIO_MODEL });
+        expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).model).toBe(NIM_AUDIO_MODEL);
+        fetchMock.mockRestore();
+        error.mockRestore();
     });
 
     it('sends plain-text prompts as a string and asks for no JSON', () => {
