@@ -22,6 +22,13 @@ export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
  * word errors doubled in loud kitchen noise and it misheard most uncommon product names (2026-12-18 test).
  */
 export const NIM_AUDIO_MODEL = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
+/**
+ * For `smart` requests (voice stock updates, where "no, two boxes" and "put it in fridge 2" must be tied to the
+ * right card): 11/12 spoken corrections right vs 9/12 for the default (2026-12-18), ~2s with thinking off.
+ * Usually 1.5-3s but up to 11s, and rate-limited at times: after `SMART_TIMEOUT_MS` the default model (~0.7s) answers.
+ */
+export const NIM_SMART_MODEL = 'minimaxai/minimax-m3.1-flash';
+const SMART_TIMEOUT_MS = 5000;
 /** ~45s of 16 kHz mono WAV. */
 export const MAX_AUDIO_BASE64_CHARS = 2_000_000;
 export const MAX_IMAGES = 4;
@@ -43,6 +50,8 @@ export interface AiRequest {
     images: AiImage[];
     /** Base64 WAV clip to listen to. */
     audio?: string;
+    /** Use `NIM_SMART_MODEL`, falling back to the default model. */
+    smart: boolean;
     temperature: number;
     topP: number;
     maxTokens: number;
@@ -99,6 +108,7 @@ export function parseAiRequest(body: unknown): AiRequest | string {
         prompt,
         images,
         audio,
+        smart: body.smart === true,
         temperature: num(config.temperature, 0.2),
         topP: num(config.topP, 0.95),
         maxTokens: Math.min(num(config.maxOutputTokens, 4096), MAX_OUTPUT_TOKENS),
@@ -143,7 +153,7 @@ export function buildNimPayload(req: AiRequest, model: string) {
         top_p: req.topP,
         max_tokens: req.maxTokens,
         stream: false,
-        ...(req.audio ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        ...(req.audio || model === NIM_SMART_MODEL ? { chat_template_kwargs: { enable_thinking: false } } : {}),
     };
 }
 
@@ -164,9 +174,10 @@ export function extractText(data: unknown, json: boolean): string {
 /** `ok` false → `status`/`error` describe the upstream failure and `text` is empty. */
 export interface NimResult { ok: boolean; text: string; status: number; error: string }
 
-export async function callNim(req: AiRequest, apiKey: string, model: string): Promise<NimResult> {
+export async function callNim(req: AiRequest, apiKey: string, model: string, signal?: AbortSignal): Promise<NimResult> {
     const res = await fetch(NIM_URL, {
         method: 'POST',
+        signal,
         headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
@@ -264,7 +275,10 @@ export interface AiAnswer extends NimResult {
     engine: string;
 }
 
-/** Answers a validated request: speech goes to Whisper (falling back to the omni model), the rest to NIM. */
+/**
+ * Answers a validated request: speech goes to Whisper (falling back to the omni model), `smart` text to
+ * `NIM_SMART_MODEL` (falling back to the default), the rest to NIM.
+ */
 export async function answerAiRequest(
     req: AiRequest, apiKey: string, env: Record<string, string | undefined>, transcribe = transcribeWithRiva,
 ): Promise<AiAnswer> {
@@ -274,6 +288,15 @@ export async function answerAiRequest(
             return { ok: true, text, status: 200, error: '', engine: 'whisper' };
         } catch (err) {
             console.error('[AI] Whisper failed, using the omni model instead:', err instanceof Error ? err.message.slice(0, 200) : err);
+        }
+    }
+    if (req.smart && !req.audio && !req.images.length) {
+        try {
+            const result = await callNim(req, apiKey, NIM_SMART_MODEL, AbortSignal.timeout(SMART_TIMEOUT_MS));
+            if (result.ok && result.text) return { ...result, engine: NIM_SMART_MODEL };
+            console.error('[AI] Smart model failed, using the default model:', result.status, result.error.slice(0, 200));
+        } catch (err) {
+            console.error('[AI] Smart model failed, using the default model:', err instanceof Error ? err.message.slice(0, 200) : err);
         }
     }
     const model = pickNimModel(req, env);

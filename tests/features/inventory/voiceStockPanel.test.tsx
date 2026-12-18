@@ -34,7 +34,7 @@ describe('VoiceStockPanel', () => {
         open();
         expect(start).toHaveBeenCalled();
         await act(async () => speak('three litres of milk and six lemons'));
-        expect(parse).toHaveBeenCalledWith('three litres of milk and six lemons', ['Milk'], places);
+        expect(parse).toHaveBeenCalledWith('three litres of milk and six lemons', ['Milk'], places, []);
         expect((await screen.findByLabelText<HTMLInputElement>('Milk quantity')).value).toBe('3');
         expect(screen.getByText('New item')).toBeTruthy();
 
@@ -64,7 +64,24 @@ describe('VoiceStockPanel', () => {
         await act(async () => speak('milk'));
         expect(parse).not.toHaveBeenCalled();
         await act(async () => speak('three litres'));
-        expect(parse).toHaveBeenCalledWith('milk. three litres', ['Milk'], places);
+        expect(parse).toHaveBeenCalledWith('milk. three litres', ['Milk'], places, []);
+    });
+
+    it('sends a correction with the cards on screen, even without an amount', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
+        try {
+            parse.mockResolvedValueOnce([{ item: 'bacon', action: 'add', value: 1, unit: 'box', location: 'fridge 1', category: 'Meat' }])
+                .mockResolvedValueOnce([{ item: 'bacon', action: 'cancel', value: 0, unit: '', location: '', category: '', fix: false }]);
+            open();
+            await act(async () => speak('a box of bacon in fridge 1'));
+            expect(screen.getByLabelText<HTMLInputElement>('bacon quantity').value).toBe('1');
+            await act(async () => speak('forget the bacon'));
+            await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+            expect(parse).toHaveBeenLastCalledWith('forget the bacon', ['Milk'], places, [expect.objectContaining({ name: 'bacon', amount: 1 })]);
+            expect(screen.queryByLabelText('bacon quantity')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('keeps a sentence that could not be processed and retries it', async () => {

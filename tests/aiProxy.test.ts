@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-    answerAiRequest, buildNimPayload, cleanTranscript, DEFAULT_NIM_MODEL, readWav, extractText, MAX_AUDIO_BASE64_CHARS, NIM_AUDIO_MODEL, parseAiRequest, pickNimModel, toJsonSchema,
+    answerAiRequest, NIM_SMART_MODEL, buildNimPayload, cleanTranscript, DEFAULT_NIM_MODEL, readWav, extractText, MAX_AUDIO_BASE64_CHARS, NIM_AUDIO_MODEL, parseAiRequest, pickNimModel, toJsonSchema,
 } from '../api/ai';
 
 describe('AI proxy (NVIDIA NIM)', () => {
@@ -71,6 +71,28 @@ describe('AI proxy (NVIDIA NIM)', () => {
         expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).model).toBe(NIM_AUDIO_MODEL);
         fetchMock.mockRestore();
         error.mockRestore();
+    });
+
+    it('sends smart requests to the stronger model with thinking off, falling back to the default', async () => {
+        const parsed = parseAiRequest({ prompt: 'no two boxes', smart: true });
+        if (typeof parsed === 'string') throw new Error(parsed);
+        expect(buildNimPayload(parsed, NIM_SMART_MODEL).chat_template_kwargs).toEqual({ enable_thinking: false });
+        const answer = (text: string, status = 200) => new Response(status === 200 ? JSON.stringify({ choices: [{ message: { content: text } }] }) : 'busy', { status });
+        const models = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.map(c => JSON.parse(String((c[1] as RequestInit).body)).model);
+
+        let fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(answer('[]'));
+        await expect(answerAiRequest(parsed, 'k', {})).resolves.toMatchObject({ text: '[]', engine: NIM_SMART_MODEL });
+        fetchMock.mockRestore();
+
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(answer('', 429)).mockResolvedValueOnce(answer('[1]'));
+        await expect(answerAiRequest(parsed, 'k', {})).resolves.toMatchObject({ text: '[1]', engine: DEFAULT_NIM_MODEL });
+        expect(models(fetchMock)).toEqual([NIM_SMART_MODEL, DEFAULT_NIM_MODEL]);
+        fetchMock.mockRestore();
+        error.mockRestore();
+
+        const plain = parseAiRequest({ prompt: 'recipe' });
+        expect(typeof plain !== 'string' && plain.smart).toBe(false);
     });
 
     it('sends plain-text prompts as a string and asks for no JSON', () => {

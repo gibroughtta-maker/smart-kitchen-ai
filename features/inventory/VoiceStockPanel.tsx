@@ -6,7 +6,7 @@ import { useDictation } from '../../hooks/useDictation';
 import { parseStockSpeech } from '../../services/geminiService';
 import { saveStockChanges } from '../../services/stockChanges';
 import { convertQuantity, STOCK_UNITS } from '../../utils/stockUnits';
-import { mentionsQuantity, mergeUpdates, resultQuantity, StockChange, StorePlaces } from '../../utils/voiceStock';
+import { mentionsChange, mentionsQuantity, mergeUpdates, resultQuantity, StockChange, StorePlaces } from '../../utils/voiceStock';
 
 /** Keeps this to 20 of the 40 `/api/ai` requests a minute a user gets (recording needs the rest); sentences spoken faster than this are sent together. */
 const MIN_REQUEST_GAP_MS = 3000;
@@ -42,6 +42,9 @@ export function VoiceStockPanel({ businessId, inventory, places, onClose, onSave
     const inventoryRef = useRef(inventory);
     const listRef = useRef<HTMLUListElement>(null);
     const placesRef = useRef(places);
+    /** The cards on screen, sent with each sentence so corrections ("no, two boxes") can refer to them. */
+    const changesRef = useRef(changes);
+    useEffect(() => { changesRef.current = changes; }, [changes]);
     useEffect(() => { inventoryRef.current = inventory; }, [inventory]);
     useEffect(() => { placesRef.current = places; }, [places]);
     useEffect(() => {
@@ -55,7 +58,8 @@ export function VoiceStockPanel({ businessId, inventory, places, onClose, onSave
         setFailed(false);
         try {
             while (queue.current.length && mounted.current) {
-                if (!mentionsQuantity([carry.current, ...queue.current].join(' '))) {
+                const heard = [carry.current, ...queue.current].join(' ');
+                if (!mentionsQuantity(heard) && !(changesRef.current.length && mentionsChange(heard))) {
                     carry.current = queue.current[queue.current.length - 1];
                     queue.current = [];
                     break;
@@ -70,7 +74,7 @@ export function VoiceStockPanel({ businessId, inventory, places, onClose, onSave
                 lastRequest.current = Date.now();
                 try {
                     const speech = [carry.current, ...batch].filter(Boolean).join('. ');
-                    const updates = await parseStockSpeech(speech, inventoryRef.current.map(i => i.name), placesRef.current);
+                    const updates = await parseStockSpeech(speech, inventoryRef.current.map(i => i.name), placesRef.current, changesRef.current);
                     carry.current = updates.length ? '' : batch[batch.length - 1];
                     setChanges(list => mergeUpdates(list, updates, inventoryRef.current, placesRef.current));
                     if (updates.length) listRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });

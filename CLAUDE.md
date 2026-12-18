@@ -69,6 +69,15 @@
   `businesses` has NO `custom_categories`/`custom_locations` columns, so places and categories are
   the distinct values in use on the store's items (`inUse` in `pages/InventoryPage.tsx`), with
   defaults (Fridge/Freezer/Pantry, Produce/Dairy/Meat/Pantry) for an empty store.
+- **Voice corrections (2026-12-18, user wants GPT-like cards that follow what is said):** each sentence is
+  sent with the cards on screen (`describeChange`), so "no, not one box, two", "put it in fridge 2",
+  "not bacon, ham" and "forget the lemons" change or remove a card (`fix` / `cancel` in `mergeUpdates`;
+  "it"/"unknown" mean the newest card; a fix keeps the card's add/count and anything not re-said).
+  Correction words (`mentionsChange`) are sent even without a number while there are cards. Parsing
+  uses `smart: true` -> `minimaxai/minimax-m3.1-flash` with thinking off (11/12 corrections vs 9/12
+  for bolt-e4b; ~2s, sometimes 8-11s) with a 5s cap, then bolt-e4b answers. lightning-30b, glm-5.3-flash
+  and kimi-k3.1-pro were wrong, timed out or overloaded. Whisper writes "fridge two" as "fridge too":
+  `placeKey` reads too/to/for/one/won as numbers.
 - **Voice understands places (2026-12-17):** "six lemons in the freezer" -> AI returns the place words
   as spoken (+ a category for new items); `knownName` in `utils/voiceStock.ts` maps them to the
   store's spelling. Never let the AI pick the store's place: it turned an unknown "freezer" into

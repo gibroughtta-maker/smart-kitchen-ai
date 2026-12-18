@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InventoryItem } from '../types';
 import {
-    buildStockSpeechPrompt, knownName, mentionsQuantity, mergeUpdates, parseSpokenUpdates, resultQuantity, SpokenUpdate,
+    buildStockSpeechPrompt, describeChange, knownName, mentionsChange, mentionsQuantity, mergeUpdates, parseSpokenUpdates, resultQuantity, SpokenUpdate,
 } from '../utils/voiceStock';
 import { convertQuantity, normalizeUnit, quantityStep } from '../utils/stockUnits';
 
@@ -109,8 +109,11 @@ describe('AI answer', () => {
             { said: 'x', match: '', action: 'delete', value: 1, unit: '' },
             { said: 'y', match: '', action: 'set', value: -1, unit: '' },
         ]))).toEqual([
-            { item: 'Mayo', action: 'set', value: 3, unit: 'L', location: '', category: '' },
-            { item: 'lemon', action: 'add', value: 6, unit: '', location: 'Fridge', category: 'Produce' },
+            { item: 'Mayo', action: 'set', value: 3, unit: 'L', location: '', category: '', fix: false },
+            { item: 'lemon', action: 'add', value: 6, unit: '', location: 'Fridge', category: 'Produce', fix: false },
+        ]);
+        expect(parseSpokenUpdates('[{"said":"Ham","match":"","fix":"yes","action":"cancel","value":0,"unit":"none"}]')).toEqual([
+            { item: 'Ham', action: 'cancel', value: 0, unit: '', location: '', category: '', fix: true },
         ]);
     });
     it('accepts a single object and rejects non-JSON', () => {
@@ -120,5 +123,42 @@ describe('AI answer', () => {
     it('only sends speech that mentions an amount', () => {
         expect(['three litres of milk', 'out of eggs', '24 cans', 'half a bag'].every(mentionsQuantity)).toBe(true);
         expect(['milk', 'hang on', 'where is the lid'].some(mentionsQuantity)).toBe(false);
+        expect(['forget the bacon', 'actually put it in the freezer', 'scratch that'].every(mentionsChange)).toBe(true);
+        expect(mentionsChange('hang on')).toBe(false);
+    });
+});
+
+describe('corrections', () => {
+    const bacon = merge(say('bacon', 'add', 1, 'box', 'fridge 1', 'Meat'));
+    const fix = (update: SpokenUpdate, cards = bacon) => mergeUpdates(cards, [{ ...update, fix: true }], inventory, { ...places, locations: ['Fridge1', 'Fridge2'] });
+
+    it('shows the AI the cards on screen', () => {
+        expect(describeChange(bacon[0])).toBe('bacon: add 1 box, place Fridge 1');
+        expect(buildStockSpeechPrompt('no two', [], places, bacon)).toContain('- bacon: add 1 box, place Fridge 1');
+    });
+    it('replaces a card instead of adding to it, keeping what was not corrected', () => {
+        expect(fix(say('bacon', 'set', 2, 'box'))).toEqual([expect.objectContaining({ name: 'bacon', mode: 'delta', amount: 2, unit: 'box', location: 'Fridge1', category: 'Meat' })]);
+        expect(fix(say('bacon', 'set', 0, 'bag'))[0]).toMatchObject({ amount: 1, unit: 'bag' });
+        expect(fix(say('bacon', 'add', 1, '', 'fridge 2'))[0]).toMatchObject({ amount: 1, unit: 'box', location: 'Fridge2' });
+    });
+    it('applies "it", "that" and other non-products to the newest card', () => {
+        const cards = mergeUpdates(bacon, [say('Mayo', 'set', 3, 'L')], inventory, places);
+        expect(mergeUpdates(cards, [say('it', 'set', 0, '', 'freezer')], inventory, places)[0]).toMatchObject({ name: 'Mayo', amount: 3, location: 'Freezer' });
+        expect(mergeUpdates(cards, [say('unknown', 'set', 5)], inventory, places).map(c => [c.name, c.amount])).toEqual([['Mayo', 5], ['bacon', 1]]);
+    });
+    it('swaps the product when a correction names another one ("not bacon, ham")', () => {
+        expect(fix(say('ham', 'add', 1, 'box'))).toEqual([expect.objectContaining({ name: 'ham', amount: 1, unit: 'box', location: 'Fridge1' })]);
+    });
+    it('hears "fridge too" as Fridge 2', () => {
+        expect(['fridge too', 'Fridge two', 'in fridge to', 'fridge 2'].map(p => knownName(p, ['Fridge 1', 'Fridge 2']))).toEqual(Array(4).fill('Fridge 2'));
+        expect(knownName('top shelf', ['Top shelf', 'Fridge 2'])).toBe('Top shelf');
+    });
+    it('takes a card back', () => {
+        expect(mergeUpdates(bacon, [say('bacon', 'cancel', 0)], inventory, places)).toEqual([]);
+        expect(mergeUpdates(bacon, [say('that', 'cancel', 0)], inventory, places)).toEqual([]);
+        expect(mergeUpdates(bacon, [say('lemon', 'cancel', 0)], inventory, places)).toEqual(bacon);
+    });
+    it('still adds "two more" to a card when it is not a correction', () => {
+        expect(mergeUpdates(bacon, [say('bacon', 'add', 2, 'box')], inventory, places)[0]).toMatchObject({ amount: 3 });
     });
 });
