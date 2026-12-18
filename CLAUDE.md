@@ -74,9 +74,12 @@
   "not bacon, ham" and "forget the lemons" change or remove a card (`fix` / `cancel` in `mergeUpdates`;
   "it"/"unknown" mean the newest card; a fix keeps the card's add/count and anything not re-said).
   Correction words (`mentionsChange`) are sent even without a number while there are cards. Parsing
-  uses `smart: true` -> `minimaxai/minimax-m3.1-flash` with thinking off (11/12 corrections vs 9/12
-  for bolt-e4b; ~2s, sometimes 8-11s) with a 5s cap, then bolt-e4b answers. lightning-30b, glm-5.3-flash
-  and kimi-k3.1-pro were wrong, timed out or overloaded. Whisper writes "fridge two" as "fridge too":
+  uses `smart: true` -> `NIM_SMART_MODEL` = `nvidia/nemotron-3.5-super-vl-120b-a12b` with thinking off
+  (switched from minimax at the user's request for speed), 5s cap, then bolt-e4b answers. Benchmark
+  (18 spoken conversations x2, script was in scratch `modelbench`): super-vl 34/36 median 0.9s max 3.3s;
+  minimax-m3.1-flash 36/36 median 3.4s max 24s; ultra-550b 32/36; bolt-e4b 29/36; lightning-30b 23/36;
+  glm-5.3-flash times out; gemma-3-12b 404. After adding unit-words-as-newest-card ("2 boxes" said on its
+  own creates no "box" item) and two prompt examples: super-vl 38/40 incl. split sentences, median 1.0s. Whisper writes "fridge two" as "fridge too":
   `placeKey` reads too/to/for/one/won as numbers.
 - **Voice understands places (2026-12-17):** "six lemons in the freezer" -> AI returns the place words
   as spoken (+ a category for new items); `knownName` in `utils/voiceStock.ts` maps them to the

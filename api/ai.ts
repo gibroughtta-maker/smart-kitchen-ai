@@ -24,10 +24,11 @@ export const DEFAULT_NIM_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
 export const NIM_AUDIO_MODEL = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
 /**
  * For `smart` requests (voice stock updates, where "no, two boxes" and "put it in fridge 2" must be tied to the
- * right card): 11/12 spoken corrections right vs 9/12 for the default (2026-12-18), ~2s with thinking off.
- * Usually 1.5-3s but up to 11s, and rate-limited at times: after `SMART_TIMEOUT_MS` the default model (~0.7s) answers.
+ * right card), thinking off. Benchmark 2026-12-18 (18 spoken conversations x2; 38/40 after prompt fixes): super-vl-120b 34/36, median
+ * 0.9s, max 3.3s; minimax-m3.1-flash 36/36 but median 3.4s, max 24s; ultra-550b 32/36; bolt-e4b 29/36;
+ * lightning-30b 23/36; glm-5.3-flash times out; gemma-3-12b 404s. After `SMART_TIMEOUT_MS` the default answers.
  */
-export const NIM_SMART_MODEL = 'minimaxai/minimax-m3.1-flash';
+export const NIM_SMART_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 const SMART_TIMEOUT_MS = 5000;
 /** ~45s of 16 kHz mono WAV. */
 export const MAX_AUDIO_BASE64_CHARS = 2_000_000;

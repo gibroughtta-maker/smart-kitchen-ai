@@ -145,6 +145,7 @@ describe('corrections', () => {
         const cards = mergeUpdates(bacon, [say('Mayo', 'set', 3, 'L')], inventory, places);
         expect(mergeUpdates(cards, [say('it', 'set', 0, '', 'freezer')], inventory, places)[0]).toMatchObject({ name: 'Mayo', amount: 3, location: 'Freezer' });
         expect(mergeUpdates(cards, [say('unknown', 'set', 5)], inventory, places).map(c => [c.name, c.amount])).toEqual([['Mayo', 5], ['bacon', 1]]);
+        expect(mergeUpdates(bacon, [say('boxes', 'set', 2, 'box')], inventory, places)).toEqual([expect.objectContaining({ name: 'bacon', mode: 'delta', amount: 2, unit: 'box' })]);
     });
     it('swaps the product when a correction names another one ("not bacon, ham")', () => {
         expect(fix(say('ham', 'add', 1, 'box'))).toEqual([expect.objectContaining({ name: 'ham', amount: 1, unit: 'box', location: 'Fridge1' })]);

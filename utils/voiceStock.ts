@@ -3,7 +3,7 @@
  * The AI only extracts what was said; matching, unit conversion and arithmetic happen here.
  */
 import { InventoryItem } from '../types';
-import { convertQuantity, normalizeUnit, roundQuantity, singular } from './stockUnits';
+import { convertQuantity, normalizeUnit, roundQuantity, singular, STOCK_UNITS } from './stockUnits';
 
 /** 'cancel' takes back the pending card for the item ("forget the bacon"). */
 export type SpokenAction = 'set' | 'add' | 'remove' | 'cancel';
@@ -133,6 +133,9 @@ function combine(earlier: StockChange, next: StockChange): StockChange {
 /** Words the AI sometimes gives instead of a product ("put it in fridge 2" -> "it"): they mean the newest card. */
 const NOT_A_PRODUCT = /^(it|that|this|them|those|these|(the )?last one|same|unknown|none|item|product|[\d.]+|one|two|three|four|five|six|seven|eight|nine|ten)$/i;
 
+/** A unit heard as the product ("2 boxes" said on its own after "no, not one box") also means the newest card. */
+const notAProduct = (item: string) => NOT_A_PRODUCT.test(item.trim()) || STOCK_UNITS.includes(normalizeUnit(item));
+
 const cardAction = (c: StockChange): SpokenAction => (c.mode === 'set' ? 'set' : (c.amount ?? 0) < 0 ? 'remove' : 'add');
 
 /** Adds spoken updates to the list of pending changes, one entry per item, newest first. */
@@ -143,9 +146,9 @@ export function mergeUpdates(
         let update = spoken;
         let earlier = list.find(c => nameKey(c.name) === nameKey(update.item));
         // "it", "make that three", and "not bacon, ham" (a correction naming another product) are about the newest card.
-        if (!earlier && list.length && (NOT_A_PRODUCT.test(update.item.trim()) || update.fix)) {
+        if (!earlier && list.length && (notAProduct(update.item) || update.fix)) {
             earlier = list[0];
-            update = { ...update, fix: true, item: NOT_A_PRODUCT.test(update.item.trim()) ? earlier.name : update.item };
+            update = { ...update, fix: true, item: notAProduct(update.item) ? earlier.name : update.item };
         }
         const rest = list.filter(c => c !== earlier);
         if (update.action === 'cancel') return earlier ? rest : list;
@@ -217,7 +220,7 @@ FIELDS:
 - "heard": the exact words about this one product, copied from the speech. Take the product, value and unit from these words only.
 - "said": short singular name of the product that was said.
 - "match": the inventory name for the same product (synonym, plural or misheard), copied exactly. "" if the inventory does not have it.
-- "fix": "yes" when the speaker corrects or changes a card ("no, not one box, two", "make that three", "sorry, bags not boxes", "put it in the freezer instead"). "it", "that" and "the last one" mean the first card. Then "said" is the card's product and the update is the WHOLE corrected card: copy the card's action, value, unit and place for what was not changed. A count is "set". "no" for anything else, including more of a product ("two more boxes").
+- "fix": "yes" when the speaker corrects or changes a card ("no, not one box, two", "make that three", "sorry, bags not boxes", "put it in the freezer instead"). "it", "that" and "the last one" mean the first card, and so does an amount said with no product ("two boxes", "three") while there are cards: a sentence may arrive in pieces. Then "said" is the card's product and the update is the WHOLE corrected card: copy the card's action, value, unit and place for what was not changed. A count is "set". "no" for anything else, including more of a product ("two more boxes").
 - "action": "set" for a count of what is there now ("three left", "we have two", "there are five", or just "five"). "add" for stock coming in ("two new bags", "got ten more", "delivered"). "remove" for stock used or thrown away ("used two", "threw away one"). When a delivery is announced ("delivery came in", "just arrived"), everything listed with it is "add".
 - None left ("out of", "no more", "finished", "run out") is "set" with value 0.
 - "cancel" when the speaker takes a card back ("forget the bacon", "scratch that", "delete the last one"), with value 0. If they named the wrong product ("not bacon, ham"), cancel the card and add the right product with the card's value, unit and place.
@@ -237,6 +240,8 @@ With the card "Ham: add 1 box, place Fridge1":
 "no not one box two boxes" -> [{"heard":"no not one box two boxes","said":"Ham","match":"","fix":"yes","action":"add","value":2,"unit":"box","location":"Fridge1","category":"none"}]
 "actually put it in the freezer" -> [{"heard":"actually put it in the freezer","said":"Ham","match":"","fix":"yes","action":"add","value":1,"unit":"box","location":"freezer","category":"none"}]
 "forget the ham" -> [{"heard":"forget the ham","said":"Ham","match":"","fix":"no","action":"cancel","value":0,"unit":"none","location":"none","category":"none"}]
+"three" -> [{"heard":"three","said":"Ham","match":"","fix":"yes","action":"add","value":3,"unit":"box","location":"Fridge1","category":"none"}]
+"not ham, bacon" -> [{"heard":"not ham","said":"Ham","match":"","fix":"no","action":"cancel","value":0,"unit":"none","location":"none","category":"none"},{"heard":"bacon","said":"bacon","match":"","fix":"no","action":"add","value":1,"unit":"box","location":"Fridge1","category":"Meat"}]
 
 SPEECH:
 ${JSON.stringify(speech)}`;
